@@ -7,7 +7,7 @@ on:
       - '.github/workflows/native-pdf-preview.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   preview:
     if: github.ref == 'refs/heads/native-pdf-preview'
@@ -18,12 +18,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Retrieve exact source PDF and official PDF.js release
+      - name: Retrieve verified PDF from draft release and official PDF.js
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pip install gdown pypdf
+          pip install pypdf
           mkdir -p /tmp/ao-native
-          gdown 'https://drive.google.com/uc?id=11Rp9LY1aVTPcLw05S1XzhptrVVyFlni2' -O /tmp/ao-native/book.pdf
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
+          test "$(jq -r '.draft' <<<"$release")" = true
+          asset=$(jq -r '.assets[] | select(.name=="AO_UA_Original.pdf" and .size==305206198) | .id' <<<"$release")
+          if [ -z "$asset" ]; then
+            echo "::error::Upload the original 305206198-byte PDF as AO_UA_Original.pdf to draft release 474811707."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset" -H 'Accept: application/octet-stream' > /tmp/ao-native/book.pdf
           echo '55927a330dd0d424bbc9b5debe436e8bec1633e535708cc6c79d7ff44a8308e9  /tmp/ao-native/book.pdf' | sha256sum -c -
           curl --fail --location --retry 3 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-legacy-dist.zip' -o /tmp/ao-native/pdfjs.zip
       - name: Verify original PDF and build native reader
