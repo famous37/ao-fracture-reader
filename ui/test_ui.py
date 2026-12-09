@@ -179,6 +179,26 @@ try:
             page.locator("#mark").click()
             expect(page.locator("#mark")).to_have_text("★")
             page.locator("#toc").click()
+            page.locator("#tabToc").click()
+            page.locator("#tocCollapse").click()
+            expect(page.locator(".toc-tree")).to_be_visible(timeout=10000)
+            roots=page.locator(".toc-node").count()
+            assert 1<roots<1810, (engine,width,height,roots,page.evaluate("m.toc.slice(0,5)"))
+            toggle=page.locator(".toc-toggle").first
+            expect(toggle).to_have_attribute("aria-expanded","false")
+            toggle.click()
+            assert page.locator(".toc-node").count()>roots
+            expect(page.locator(".toc-toggle").first).to_have_attribute("aria-expanded","true")
+            page.locator("#tocLocate").click()
+            expect(page.locator("#tocLocation")).to_contain_text("50")
+            expect(page.locator('[data-current="true"]')).to_be_visible()
+            title=page.locator('[data-current="true"] .toc-go-title').inner_text()
+            page.locator("#search").fill(title)
+            expect(page.locator(".toc-tree")).to_contain_text(title)
+            assert page.locator(".toc-node").count()<=100
+            page.locator("#search").fill("")
+            page.locator("#tocCollapse").click()
+            assert page.locator(".toc-node").count()==roots
             page.locator("#tabMarks").click()
             expect(page.locator("#entries")).to_contain_text("50")
             page.locator("#close").click()

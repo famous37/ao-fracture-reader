@@ -463,3 +463,138 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   });
   applyDisplay();
 }
+
+/* Hierarchical TOC. The source manifest remains unchanged. */
+{
+  const list=$('entries'), input=$('search'), tools=$('tocTools'), locationBox=$('tocLocation');
+  let source=null,nodes=[],roots=[],expanded=new Set(),current=null,query='',limit=100,active=false,hasOpened=false;
+  const norm=s=>String(s??'').normalize('NFC').toLocaleLowerCase('uk').replace(/[’‘`ʼ]/g,"'").replace(/\s+/g,' ').trim();
+  function normalizeEntry(raw,i){
+    let title,page,level;
+    if(Array.isArray(raw)){
+      title=raw.find(v=>typeof v==='string'&&v.trim()&&!/^\d+$/.test(v));
+      const nums=raw.filter(v=>typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v)).map(Number);
+      // Typical outline tuples: [depth,title,page] or [title,page,depth].
+      if(typeof raw[0]==='number'&&typeof raw[1]==='string'){level=Number(raw[0]);page=Number(raw[2]);}
+      else{page=nums[0];level=nums[1];}
+    }else if(raw&&typeof raw==='object'){
+      title=raw.title??raw.text??raw.label??raw.name??raw.t??raw.heading;
+      page=raw.page??raw.p??raw.n??raw.pageNumber??raw.page_number??raw.target;
+      level=raw.level??raw.depth??raw.l??raw.indent??raw.d;
+      if(page&&typeof page==='object')page=page.page??page.p??page.n;
+    }
+    title=String(title??'').trim();page=Number(page);
+    if(!title||!Number.isInteger(page)||page<1||page>m.pages.length)throw Error('Unexpected TOC record '+i+': '+JSON.stringify(raw).slice(0,200));
+    const d=level==null||level===''?null:Number(level);
+    return {id:i,title,page,level:Number.isFinite(d)?d:null,depth:0,parent:null,children:[],key:norm(title)};
+  }
+  function ensureTree(){
+    if(!m||!Array.isArray(m.toc))return false;
+    if(source===m.toc)return nodes.length>0;
+    source=m.toc;expanded.clear();hasOpened=false;
+    try{
+      nodes=source.map(normalizeEntry);
+      const levels=nodes.map(x=>x.level).filter(x=>x!==null);
+      const explicit=levels.length===nodes.length&&new Set(levels).size>1;
+      const stack=[];roots=[];
+      for(const node of nodes){
+        let d=node.level;
+        if(!explicit){
+          // Fallback only when the source has no useful outline depth.
+          if(/^частина\s+\d+/i.test(node.title))d=0;
+          else if(/^\d+\.\d+(?:\.\d+)*\s/.test(node.title))d=node.title.match(/^\d+(?:\.\d+)*/)[0].split('.').length-1;
+          else d=stack.length?Math.min(stack.length,3):0;
+          if(/^\d+\.\s/.test(node.title))d=stack.findLastIndex(x=>/^\d+\.\d+/.test(x.title))+1;
+        }
+        while(stack.length&&stack[stack.length-1].level>=d)stack.pop();
+        node.level=d;node.parent=stack.at(-1)||null;node.depth=node.parent?node.parent.depth+1:0;
+        (node.parent?node.parent.children:roots).push(node);stack.push(node);
+      }
+      if(!roots.length||!nodes.some(x=>x.children.length))throw Error('No hierarchical TOC detected');
+      return true;
+    }catch(e){console.error('TOC hierarchy',e);nodes=[];roots=[];return false;}
+  }
+  function ancestors(node){const arr=[];for(let x=node?.parent;x;x=x.parent)arr.unshift(x);return arr}
+  function findCurrent(){
+    let best=null;
+    for(const x of nodes)if(x.page<=n&&(!best||x.page>best.page||x.page===best.page&&x.depth>=best.depth))best=x;
+    return best;
+  }
+  function currentPath(){
+    current=findCurrent();
+    locationBox.replaceChildren();
+    const title=document.createElement('strong');title.textContent='Стор. '+n;
+    locationBox.append(title,document.createTextNode(current?' · '+[...ancestors(current),current].map(x=>x.title).join(' / '):' · Початок книги'));
+  }
+  function expandCurrent(){currentPath();for(const a of ancestors(current))expanded.add(a.id)}
+  function scrollCurrent(){
+    requestAnimationFrame(()=>list.querySelector('[data-current="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  }
+  function jump(node){
+    if(n!==node.page){jumps.push(n);if(jumps.length>50)jumps.shift()}
+    panel.close();show(node.page);
+  }
+  const arrow=()=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d','m9 5 7 7-7 7');s.append(p);return s};
+  function rowFor(node,flat){
+    const row=document.createElement('div');row.className='toc-node';row.dataset.depth=String(flat?0:node.depth);row.dataset.node=String(node.id);row.style.setProperty('--depth',flat?'0':String(node.depth));
+    if(node===current)row.dataset.current='true';
+    if(ancestors(current).includes(node))row.dataset.ancestor='true';
+    if(!flat&&node.children.length){
+      const toggle=document.createElement('button');toggle.type='button';toggle.className='toc-toggle';toggle.setAttribute('aria-expanded',String(expanded.has(node.id)));toggle.setAttribute('aria-label',(expanded.has(node.id)?'Згорнути: ':'Розгорнути: ')+node.title);toggle.append(arrow());
+      toggle.onclick=()=>{const old=list.scrollTop;if(expanded.has(node.id))expanded.delete(node.id);else expanded.add(node.id);render();list.scrollTop=old;list.querySelector('[data-node="'+node.id+'"] .toc-toggle')?.focus({preventScroll:true})};row.append(toggle);
+    }else if(!flat){const spacer=document.createElement('span');spacer.className='toc-spacer';spacer.setAttribute('aria-hidden','true');row.append(spacer)}
+    const go=document.createElement('button');go.type='button';go.className='toc-go';go.setAttribute('aria-label',node.title+', сторінка '+node.page);
+    if(node===current)go.setAttribute('aria-current','location');
+    const labels=document.createElement('span');labels.className='toc-go-label';const title=document.createElement('span');title.className='toc-go-title';title.textContent=node.title;labels.append(title);
+    if(flat&&node.parent){const ctx=document.createElement('span');ctx.className='toc-go-context';ctx.textContent=ancestors(node).map(x=>x.title).join(' › ');labels.append(ctx)}
+    const p=document.createElement('span');p.className='toc-page';p.textContent=String(node.page);go.append(labels,p);go.onclick=()=>jump(node);row.append(go);return row;
+  }
+  function render(){
+    if(!active||!nodes.length)return;
+    currentPath();
+    const tree=document.createElement('div');tree.className='toc-tree';
+    if(query){
+      const words=norm(query).split(' ').filter(Boolean);
+      const matches=nodes.filter(x=>words.every(w=>x.key.includes(w))||norm(x.page)===norm(query));
+      for(const node of matches.slice(0,limit))tree.append(rowFor(node,true));
+      $('note').textContent='Знайдено: '+matches.length+' із '+nodes.length;
+      if(!matches.length){const e=document.createElement('div');e.className='toc-empty';e.textContent='Нічого не знайдено. Спробуйте інший запит.';tree.append(e)}
+      if(matches.length>limit){const more=document.createElement('button');more.type='button';more.className='toc-more';more.textContent='Показати ще '+Math.min(100,matches.length-limit);more.onclick=()=>{const y=list.scrollTop;limit+=100;render();list.scrollTop=y};tree.append(more)}
+    }else{
+      function visit(x){tree.append(rowFor(x,false));if(expanded.has(x.id))for(const c of x.children)visit(c)}
+      for(const x of roots)visit(x);
+      $('note').textContent=nodes.length+' пунктів змісту · '+roots.length+' основних розділів';
+    }
+    list.replaceChildren(tree);
+    tools.hidden=false;locationBox.hidden=false;
+  }
+  function activate(locate=false){
+    if(!ensureTree()){active=false;tools.hidden=true;locationBox.hidden=true;return}
+    active=true;query=input.value.trim();limit=100;
+    if(locate||!hasOpened){query='';input.value='';expandCurrent();hasOpened=true}
+    render();
+    if(locate)scrollCurrent();
+  }
+  const oldSetTab=setTab;
+  setTab=function(t){
+    active=false;tools.hidden=true;locationBox.hidden=true;
+    oldSetTab(t);
+    if(t==='toc')activate(false);
+  };
+  function onTocInput(e){
+    if(!active||$('tabToc').getAttribute('aria-pressed')!=='true')return;
+    e.stopImmediatePropagation();query=input.value.trim();limit=100;render();list.scrollTop=0;
+  }
+  input.addEventListener('input',onTocInput,true);
+  $('searchForm').addEventListener('submit',e=>{if(active&&$('tabToc').getAttribute('aria-pressed')==='true'){e.preventDefault();e.stopImmediatePropagation();query=input.value.trim();limit=100;render()}},true);
+  $('tocLocate').onclick=()=>{if(!active)return;query='';input.value='';expandCurrent();render();scrollCurrent()};
+  $('tocCollapse').onclick=()=>{if(!active)return;query='';input.value='';expanded.clear();render();list.scrollTop=0};
+  // The existing core can open the last-used tab. Respect that choice.
+  $('toc').addEventListener('click',()=>{if($('tabToc').getAttribute('aria-pressed')==='true')activate(true)});
+  $('tabToc').addEventListener('click',()=>{if($('tabToc').getAttribute('aria-pressed')==='true'&&!active)activate(false)});
+  // Some core paths refresh the flat contents after a delayed fetch. Reapply only
+  // when the active TOC is replaced; don't observe our own tree updates recursively.
+  new MutationObserver(()=>{
+    if(active&&$('tabToc').getAttribute('aria-pressed')==='true'&&!list.querySelector('.toc-tree'))render();
+  }).observe(list,{childList:true});
+}

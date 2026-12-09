@@ -200,3 +200,43 @@ footer{padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom))}
   #viewSettings{margin:auto 12px auto auto;max-height:calc(100dvh - 28px)}
 }
 @media(orientation:landscape) and (max-height:480px){#viewSettings{max-height:92dvh}}
+
+/* Hierarchical navigation — compact, responsive, shared across both rendering engines. */
+#panel{width:min(96vw,760px);height:min(88dvh,820px);max-height:94dvh;padding:12px 14px;border-radius:16px}
+#panel .dialogtop{flex:none}
+#panel .tabs{flex:none;margin-top:6px}
+#panel .tabs button{min-height:44px}
+#panel #searchForm{flex:none;margin-top:8px}
+#panel #search{padding:9px 12px;font-size:16px}
+#panel #note{margin:6px 0;font-size:11px;min-height:0;flex:none}
+#panel #entries{flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#tocTools{display:flex;align-items:center;gap:6px;margin:7px 0 0;flex:none}
+#tocTools button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--control-bg);color:var(--accent);font-size:12px;font-weight:650;padding:5px 8px;text-align:center}
+#tocTools button svg{width:17px;height:17px;flex:none}
+#tocLocation{margin-top:6px;padding:7px 10px;background:var(--soft);border-radius:8px;font-size:12px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;flex:none}
+#tocLocation strong{color:var(--accent);font-variant-numeric:tabular-nums}
+#entries .toc-tree{display:block;padding-bottom:8px}
+#entries .toc-node{display:flex;align-items:stretch;gap:0;border-bottom:1px solid var(--line);min-height:46px;margin-inline-start:min(calc(var(--depth,0)*10px),40px);position:relative}
+#entries .toc-node[data-depth="0"]{background:var(--control-bg);border:1px solid var(--line);border-radius:10px;margin:5px 0;min-height:54px}
+#entries .toc-node[data-current="true"]{background:var(--soft);box-shadow:inset 3px 0 var(--accent);border-radius:7px}
+#entries .toc-node[data-ancestor="true"] .toc-go-title{color:var(--accent)}
+#entries button.toc-toggle{display:flex;align-items:center;justify-content:center;flex:none;width:44px;min-width:44px;min-height:44px;padding:0;color:var(--accent);border-radius:8px}
+#entries .toc-toggle svg{width:18px;height:18px;transition:transform .15s ease}
+#entries .toc-toggle[aria-expanded="true"] svg{transform:rotate(90deg)}
+#entries .toc-spacer{width:20px;flex:none;display:flex;align-items:center;justify-content:center}
+#entries .toc-spacer::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--muted);opacity:.55}
+#entries button.toc-go{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;min-height:44px;padding:8px 10px 8px 4px;border-radius:8px;text-align:left}
+#entries .toc-go-label{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+#entries .toc-go-title{font-size:14px;line-height:1.38;font-weight:450}
+#entries .toc-node[data-depth="0"] .toc-go-title{font-weight:700}
+#entries .toc-node[data-depth="1"] .toc-go-title{font-weight:600}
+#entries .toc-go-context{font-size:11px;line-height:1.35;color:var(--muted)}
+#entries .toc-page{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#entries [data-current="true"] .toc-page{color:var(--accent);font-weight:700}
+#entries .toc-match{background:var(--soft);border-radius:3px;color:var(--accent);font-weight:650}
+#entries .toc-more{width:100%;min-height:44px;color:var(--accent);text-align:center;background:var(--control-bg)}
+#entries .toc-empty{padding:16px 8px;color:var(--muted);text-align:center}
+@media(hover:hover){#entries button.toc-go:hover,#entries button.toc-toggle:hover,#tocTools button:hover{background:var(--soft)}}
+@media(max-width:600px){#panel{width:100%;max-width:100%;height:94dvh;max-height:94dvh;margin:auto 0 0;padding:10px 10px max(10px,env(safe-area-inset-bottom));border-radius:16px 16px 0 0}#entries .toc-go-title{font-size:13px}#entries .toc-node{margin-inline-start:min(calc(var(--depth,0)*8px),32px)}#tocTools button{font-size:11px}}
+@media(max-height:480px) and (orientation:landscape){#panel{height:96dvh;max-height:96dvh;width:min(96vw,760px);padding:6px 10px}#panel .tabs,#panel #searchForm,#tocTools{margin-top:3px}#tocLocation{padding:4px 8px;margin-top:3px}#panel #note{margin:3px 0}}
+@media(prefers-reduced-motion:reduce){#entries .toc-toggle svg{transition:none}}

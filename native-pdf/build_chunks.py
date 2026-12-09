@@ -27,7 +27,7 @@ shutil.copy2(here/"chunk-engine.js",out/"chunk-engine.js")
 html=(out/"index.html").read_text()
 assert '<script src="reader.js" defer></script>' in html
 html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.1" defer></script><script src="reader.js" defer></script>')
-html=html.replace('style.css?v=5.1','style.css?v=6.1').replace('ui.js?v=5.1','ui.js?v=6.1')
+html=html.replace('style.css?v=5.2','style.css?v=6.2').replace('ui.js?v=5.2','ui.js?v=6.2')
 (out/"index.html").write_text(html)
 # Use the exact stable UI, altering just its page-surface implementation and page loading.
 ui=(out/"ui.js").read_text()
