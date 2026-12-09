@@ -2,25 +2,55 @@
 // Enhancement layer; reader.js retains all manifest, links, search and storage behavior.
 const uiProgress=$('progress'),hint=$('pageHint');let jumps=[],scrubbing=false;
 const coreControls=controls;controls=function(){coreControls();$('quickSearch').disabled=!m;uiProgress.disabled=!m;if(!m)return;uiProgress.max=m.pages.length;if(!scrubbing)uiProgress.value=n;uiProgress.setAttribute('aria-valuetext','Сторінка '+n+' із '+m.pages.length);$('backJump').disabled=!jumps.length};
+const stage=$('stage');
+const clampUnit=x=>Math.max(0,Math.min(1,x));
+let fitted=null;
+function updateFitControl(){
+  const b=$('fit'),height=fitMode==='height';
+  $('zoomValue').textContent=Math.round(zoom*100)+'%';
+  b.querySelector('use').setAttribute('href',height?'#i-page':'#i-fit');
+  const action=Math.abs(zoom-1)>.001?'Скинути масштаб':height?'Вписати за шириною':'Вписати всю сторінку';
+  b.title=action+' · '+(height?'Уся сторінка':'За шириною')+' · '+Math.round(zoom*100)+'%';
+  b.setAttribute('aria-label',b.title);
+  b.setAttribute('aria-pressed',String(height));
+}
+function centerPageStart(){
+  view.scrollLeft=Math.max(0,(view.scrollWidth-view.clientWidth)/2);
+  view.scrollTop=0;
+}
 fit=function(){
-  if(!m)return;
+  if(!m||paper.hidden)return;
   const p=m.pages[n-1],c=getComputedStyle(view);
-  const w=Math.max(80,view.clientWidth-(parseFloat(c.paddingLeft)||0)-(parseFloat(c.paddingRight)||0));
-  const h=Math.max(80,view.clientHeight-(parseFloat(c.paddingTop)||0)-(parseFloat(c.paddingBottom)||0));
+  const cw=view.clientWidth,ch=view.clientHeight;
+  const pl=parseFloat(c.paddingLeft)||0,pt=parseFloat(c.paddingTop)||0;
+  const w=Math.max(1,Math.floor(cw-pl-(parseFloat(c.paddingRight)||0)));
+  const h=Math.max(1,Math.floor(ch-pt-(parseFloat(c.paddingBottom)||0)));
   const pw=Number(p.width)||img.naturalWidth,ph=Number(p.height)||img.naturalHeight;
   if(!(pw>0&&ph>0))return;
   const base=fitMode==='height'?Math.min(w,h*pw/ph):Math.min(w,pw);
   const width=Math.max(1,Math.round(base*zoom)),height=Math.max(1,Math.round(width*ph/pw));
-  // Explicit block and image dimensions avoid replaced-element intrinsic sizing differences.
+  const sw=Math.max(w,width),sh=Math.max(h,height);
+  const old=fitted;
+  const resized=old&&old.n===n&&old.mode===fitMode&&old.zoom===zoom&&(old.cw!==cw||old.ch!==ch||old.pl!==pl||old.pt!==pt||old.sw!==sw||old.sh!==sh);
+  const fx=resized?clampUnit((view.scrollLeft+old.cw/2-old.pl-(old.sw-old.width)/2)/old.width):.5;
+  const fy=resized?clampUnit((view.scrollTop+old.ch/2-old.pt-(old.sh-old.height)/2)/old.height):.5;
+  stage.hidden=false;
+  stage.style.width=sw+'px';stage.style.height=sh+'px';
   paper.style.width=width+'px';paper.style.height=height+'px';
   img.style.width=width+'px';img.style.height=height+'px';
   img.style.minWidth=width+'px';img.style.maxWidth='none';img.style.aspectRatio='auto';
+  fitted={n,mode:fitMode,zoom,cw,ch,pl,pt,sw,sh,width,height};
+  if(resized){
+    view.scrollLeft=pl+(sw-width)/2+fx*width-cw/2;
+    view.scrollTop=pt+(sh-height)/2+fy*height-ch/2;
+  }
+  updateFitControl();
 };
 function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){
   if(!m||paper.hidden||!Number.isFinite(value))return;
   const before=paper.getBoundingClientRect(),v=view.getBoundingClientRect();
-  const fx=before.width?(v.left+x-before.left)/before.width:.5;
-  const fy=before.height?(v.top+y-before.top)/before.height:.5;
+  const fx=before.width?clampUnit((v.left+x-before.left)/before.width):.5;
+  const fy=before.height?clampUnit((v.top+y-before.top)/before.height):.5;
   zoom=Math.max(.75,Math.min(5,value));
   fit();
   const after=paper.getBoundingClientRect();
@@ -28,7 +58,11 @@ function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){
   view.scrollTop+=after.top+fy*after.height-v.top-y;
 }
 $('plus').onclick=()=>zoomAt(zoom*1.25);$('minus').onclick=()=>zoomAt(zoom/1.25);
-$('fit').onclick=()=>{zoom=1;fitMode=fitMode==='width'?'height':'width';fit();view.scrollTo(0,0);$('fit').title=fitMode==='width'?'Вписати за висотою':'Вписати за шириною';$('fit').setAttribute('aria-pressed',String(fitMode==='height'))};
+$('fit').onclick=()=>{
+  if(!m)return;
+  if(Math.abs(zoom-1)<.001)fitMode=fitMode==='width'?'height':'width';
+  zoom=1;fit();centerPageStart();updateFitControl();
+};
 $('quickSearch').onclick=()=>{panel.showModal();setTab('search');$('search').focus()};
 uiProgress.oninput=()=>{scrubbing=true;hint.hidden=false;hint.textContent='Сторінка '+uiProgress.value+' / '+m.pages.length};
 uiProgress.onchange=()=>{scrubbing=false;hint.hidden=true;show(Number(uiProgress.value))};
@@ -125,15 +159,14 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
       if(typeof img.decode==='function'){try{await img.decode()}catch{if(!img.complete||!img.naturalWidth)throw Error('decode')}}
       if(t!==seq)return;
       paper.hidden=false;fit();img.alt='Сторінка '+target;
-      view.scrollTo(0,0);status.hidden=true;lastVisible=target;
+      centerPageStart();status.hidden=true;lastVisible=target;
       if(animation){animation.cancel();animation=null}
       if(!motion.matches&&typeof paper.animate==='function'){
-        const offset=previous&&target<previous?-12:12;
-        animation=paper.animate([{opacity:.72,transform:'translateX('+offset+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:170,easing:'cubic-bezier(.2,.75,.25,1)'});
+        animation=paper.animate([{opacity:.88},{opacity:1}],{duration:170,easing:'cubic-bezier(.2,.75,.25,1)'});
       }
       links(target,t);trim(target);
       for(const i of [target-1,target+1])if(i>=1&&i<=m.pages.length)load(i).catch(()=>{});
-    }catch{if(t===seq){paper.hidden=true;status.hidden=false;status.textContent='Не вдалося завантажити сторінку. Натисніть для повтору.'}}
+    }catch{if(t===seq){paper.hidden=true;stage.hidden=true;fitted=null;status.hidden=false;status.textContent='Не вдалося завантажити сторінку. Натисніть для повтору.'}}
     finally{if(t===seq){busy=false;status.classList.remove('floating');view.classList.remove('loading');view.removeAttribute('aria-busy')}}
   };
   // Avoid retaining a document image through many page transitions; the core cache remains bounded.
@@ -173,7 +206,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   function startPinch(a,b){
     const center=mid(a,b),rect=paper.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
-    gesture={type:'pinch',z:zoom,distance:Math.max(1,dist(a,b)),fx:(center.x-rect.left)/rect.width,fy:(center.y-rect.top)/rect.height,lastPair:[a,b]};
+    gesture={type:'pinch',z:zoom,distance:Math.max(1,dist(a,b)),fx:clampUnit((center.x-rect.left)/rect.width),fy:clampUnit((center.y-rect.top)/rect.height),lastPair:[a,b]};
     lastTap=null;
   }
   function touchStart(e){
@@ -239,12 +272,13 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
 /* Desktop and hybrid-device interaction. Touch remains on the tested recognizer. */
 {
   let drag=null, suppressMouseClick=0;
+  const isBusy=()=>view.hasAttribute('aria-busy');
   const interactive=t=>t instanceof Element && !!t.closest('a,button,input,textarea,select,[contenteditable="true"]');
   const pannable=()=>view.scrollWidth>view.clientWidth+2||view.scrollHeight>view.clientHeight+2;
   const refreshPan=()=>view.classList.toggle('can-pan',pannable());
   if(typeof ResizeObserver==='function'){const r=new ResizeObserver(refreshPan);r.observe(view);r.observe(paper);}
   view.addEventListener('pointerdown',e=>{
-    if(e.pointerType!=='mouse'||e.button!==0||interactive(e.target)||!m||busy||paper.hidden||!pannable())return;
+    if(e.pointerType!=='mouse'||e.button!==0||interactive(e.target)||!m||isBusy()||paper.hidden||!pannable())return;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop,moved:false};
   });
   view.addEventListener('pointermove',e=>{
@@ -265,19 +299,19 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   view.addEventListener('pointerleave',e=>{if(drag&&!drag.moved)endDrag(e)});
   view.addEventListener('click',e=>{if(performance.now()<suppressMouseClick){e.preventDefault();e.stopImmediatePropagation();}},true);
   view.addEventListener('wheel',e=>{
-    if(!e.ctrlKey||!m||busy||paper.hidden)return;
+    if(!e.ctrlKey||!m||isBusy()||paper.hidden)return;
     e.preventDefault();
     const r=view.getBoundingClientRect();
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?view.clientHeight:1);
     zoomAt(zoom*Math.exp(-Math.max(-200,Math.min(200,delta))*.005),e.clientX-r.left,e.clientY-r.top);
   },{passive:false});
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||!m||panel.open||interactive(e.target)||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    if(e.defaultPrevented||!m||panel.open||(e.target instanceof Element&&!!e.target.closest('input,textarea,select,[contenteditable="true"]'))||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const k=e.key;
     let action=null;
     if(k==='+'||k==='=')action=()=>zoomAt(zoom*1.25);
     else if(k==='-'||k==='−')action=()=>zoomAt(zoom/1.25);
-    else if(k==='0')action=()=>{zoom=1;fit();view.scrollTo(0,0)};
+    else if(k==='0')action=()=>{zoom=1;fit();centerPageStart()};
     else if(k==='f'||k==='F')action=()=>reading(!document.body.classList.contains('reading'));
     else if(k==='PageDown'||k==='PageUp')action=()=>show(n+(k==='PageDown'?1:-1));
     else if(k==='ArrowLeft'||k==='ArrowRight'){
@@ -287,5 +321,5 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
     else if(k==='ArrowUp'||k==='ArrowDown')action=()=>{view.scrollTop+=(k==='ArrowDown'?1:-1)*Math.max(40,view.clientHeight*.15)};
     if(action){e.preventDefault();e.stopImmediatePropagation();action();}
   },true);
-  $('status').addEventListener('click',()=>{if(!busy&&m&&paper.hidden)show(n)});
+  $('status').addEventListener('click',()=>{if(!isBusy()&&m&&paper.hidden)show(n)});
 }

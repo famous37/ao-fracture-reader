@@ -39,6 +39,19 @@ try:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert page.evaluate("document.querySelector('.toolbar').scrollWidth <= document.querySelector('.toolbar').clientWidth")
             assert page.locator("#prev").bounding_box()["y"]==page.locator("#next").bounding_box()["y"]
+            # The page must be centered on every axis where it fits.
+            def centered():
+                return page.evaluate("""() => {
+                    const v=document.querySelector('#viewport'), p=document.querySelector('#paper');
+                    const r=v.getBoundingClientRect(), b=p.getBoundingClientRect();
+                    return (v.scrollWidth>v.clientWidth+3||Math.abs(b.left+b.width/2-r.left-v.clientWidth/2)<3)
+                        && (v.scrollHeight>v.clientHeight+3||Math.abs(b.top+b.height/2-r.top-v.clientHeight/2)<3);
+                }""")
+            page.wait_for_function("""() => {
+                const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                return p.offsetWidth>0&&Math.abs(p.getBoundingClientRect().left+p.offsetWidth/2-v.getBoundingClientRect().left-v.clientWidth/2)<3;
+            }""")
+            assert centered(), (engine,width,height,"initial page not centered")
             for control in ("#prev","#next","#minus","#fit","#plus","#mark","#toc","#quickSearch","#full"):
                 box=page.locator(control).bounding_box()
                 assert box["width"]>=43 and box["height"]>=43, (control,box,width,height)
@@ -75,7 +88,32 @@ try:
                 })"""),"before",before,"errors",errors,flush=True)
                 raise
             expect(page.locator("#pageSurface")).to_be_visible()
+            # Force overflow, verify center anchor and both edges are reachable.
+            for _ in range(3): page.locator("#plus").click()
+            page.wait_for_function("""() => {
+                const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                const r=v.getBoundingClientRect(),b=p.getBoundingClientRect();
+                return p.offsetWidth>v.clientWidth&&Math.abs(b.left+b.width/2-r.left-v.clientWidth/2)<4;
+            }""")
+            assert page.evaluate("""() => {
+                const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                const old=v.scrollLeft; v.scrollLeft=0;
+                const left=p.getBoundingClientRect().left>=v.getBoundingClientRect().left-1;
+                v.scrollLeft=v.scrollWidth;
+                const right=p.getBoundingClientRect().right<=v.getBoundingClientRect().left+v.clientWidth+1;
+                v.scrollLeft=old;return left&&right;
+            }"""), "zoomed edges unreachable"
+            page.locator("#next").click()
+            expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 51",timeout=30000)
+            page.wait_for_function("""() => {
+                const v=document.querySelector('#viewport'),p=document.querySelector('#paper'),r=v.getBoundingClientRect(),b=p.getBoundingClientRect();
+                return Math.abs(b.left+b.width/2-r.left-v.clientWidth/2)<4;
+            }""")
+            page.locator("#prev").click()
+            expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
             page.locator("#fit").click()
+            page.wait_for_function("()=>Math.abs(zoom-1)<0.01")
+            assert centered(), (engine,width,height,"fit not centered")
             page.locator("#mark").click()
             expect(page.locator("#mark")).to_have_text("★")
             page.locator("#toc").click()
