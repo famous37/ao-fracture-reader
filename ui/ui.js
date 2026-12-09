@@ -141,6 +141,22 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   let gesture=null,lastTap=null,blockClickUntil=0;
+  // Reset gesture state whenever a toolbar control changes the reading mode.
+  for(const id of ['fit','plus','minus','prev','next','full','exitRead']){
+    $(id).addEventListener('click',()=>{gesture=null;lastTap=null;blockClickUntil=0},true);
+  }
+  function tapZoom(x,y){
+    const r=view.getBoundingClientRect();
+    zoomAt(zoom>1.05?1:2,x-r.left,y-r.top);
+  }
+  function finishTap(g,t){
+    if(g.link||Date.now()-g.at>450||Math.hypot(t.clientX-g.start.x,t.clientY-g.start.y)>12){lastTap=null;return false}
+    const now=Date.now();
+    if(lastTap&&now-lastTap.t<=420&&Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<32){
+      lastTap=null;blockClickUntil=performance.now()+450;tapZoom(t.clientX,t.clientY);return true;
+    }
+    lastTap={t:now,x:t.clientX,y:t.clientY};return false;
+  }
   const canSwipe=()=>zoom<=1.01&&view.scrollWidth<=view.clientWidth+3;
   const linkTarget=e=>e.target instanceof Element&&!!e.target.closest('a,button,input');
   const stopOld=e=>e.stopImmediatePropagation();
@@ -164,7 +180,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
     stopOld(e);if(!m||paper.hidden||busy){gesture=null;return}
     const p=touchPoints(e);
     if(p.length>=2){e.preventDefault();startPinch(p[0],p[1]);return}
-    if(p.length===1){gesture={type:'undecided',start:p[0],last:p[0],at:performance.now(),link:linkTarget(e),swipe:canSwipe()};}
+    if(p.length===1){gesture={type:'undecided',start:p[0],last:p[0],at:Date.now(),link:linkTarget(e),swipe:canSwipe()};}
   }
   function touchMove(e){
     stopOld(e);if(!gesture||busy)return;
@@ -192,7 +208,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
       else if(g.lastPair)applyPinch(g.lastPair[0],g.lastPair[1]);
     }
     if(remaining.length>=2){startPinch(remaining[0],remaining[1]);return}
-    if(remaining.length===1){gesture={type:'pan',start:remaining[0],last:remaining[0],at:performance.now(),swipe:false,link:false};blockClickUntil=performance.now()+350;return}
+    if(remaining.length===1){gesture={type:'pan',start:remaining[0],last:remaining[0],at:Date.now(),swipe:false,link:false};blockClickUntil=performance.now()+350;return}
     gesture=null;
     const t=e.changedTouches[0];if(!t)return;
     if(g.type==='swipe'){
@@ -201,12 +217,8 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
       if(Math.abs(dx)>Math.min(85,view.clientWidth*.19)&&Math.abs(dx)>1.4*Math.abs(dy))show(n+(dx<0?1:-1));
     }else if(g.type==='pan'||g.type==='pinch'){
       e.preventDefault();blockClickUntil=performance.now()+350;
-    }else if(!g.link&&performance.now()-g.at<350){
-      const now=performance.now();
-      if(lastTap&&now-lastTap.t<320&&Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<28){
-        e.preventDefault();blockClickUntil=now+350;lastTap=null;
-        const r=view.getBoundingClientRect();zoomAt(zoom>1.05?1:2,t.clientX-r.left,t.clientY-r.top);
-      }else lastTap={t:now,x:t.clientX,y:t.clientY};
+    }else if(g.type==='undecided'){
+      if(finishTap(g,t))e.preventDefault();
     }else lastTap=null;
   }
   function touchCancel(e){stopOld(e);gesture=null;lastTap=null;}
@@ -216,7 +228,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   view.addEventListener('touchend',touchEnd,opts);
   view.addEventListener('touchcancel',touchCancel,opts);
   view.addEventListener('click',e=>{if(busy||performance.now()<blockClickUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
-  view.addEventListener('dblclick',e=>{if(busy||linkTarget(e)||performance.now()<blockClickUntil)return;const r=view.getBoundingClientRect();zoomAt(zoom>1.05?1:2,e.clientX-r.left,e.clientY-r.top)});
+  view.addEventListener('dblclick',e=>{if(busy||linkTarget(e)||performance.now()<blockClickUntil)return;tapZoom(e.clientX,e.clientY)});
   view.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
   view.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
   // Browser back/escape closes the dialog; input interaction remains native.
