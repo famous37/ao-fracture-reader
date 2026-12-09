@@ -330,7 +330,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
     zoomAt(zoom*Math.exp(-Math.max(-200,Math.min(200,delta))*.005),e.clientX-r.left,e.clientY-r.top);
   },{passive:false});
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||!m||panel.open||(e.target instanceof Element&&!!e.target.closest('input,textarea,select,[contenteditable="true"]'))||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    if(e.defaultPrevented||!m||panel.open||$('viewSettings').open||(e.target instanceof Element&&!!e.target.closest('input,textarea,select,[contenteditable="true"]'))||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const k=e.key;
     let action=null;
     if(k==='+'||k==='=')action=()=>zoomAt(zoom*1.25);
@@ -346,4 +346,81 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
     if(action){e.preventDefault();e.stopImmediatePropagation();action();}
   },true);
   $('status').addEventListener('click',()=>{if(!isBusy()&&m&&paper.hidden)show(n)});
+}
+
+/* Display adjustments: reversible rendering filters only, independent of book assets. */
+{
+  const dialog=$('viewSettings'), opener=$('viewSettingsOpen'), close=$('viewSettingsClose');
+  const group=$('zoomControls'), dock=$('zoomDock'), bar=document.querySelector('.toolbar');
+  const compact=matchMedia('(max-width:600px)');
+  const defaults={brightness:100,contrast:100,sharpness:0,saturation:100,warmth:0};
+  const presets={
+    original:{...defaults},
+    text:{...defaults,contrast:115,sharpness:20},
+    warm:{...defaults,brightness:95,warmth:25},
+    mono:{...defaults,saturation:0}
+  };
+  const key='ao-reader-display-v1';
+  const fields=Object.keys(defaults);
+  let values={...defaults};
+  function clampField(name,number){
+    const input=$('adjust-'+name);
+    const v=Number(number);
+    return Number.isFinite(v)?Math.min(Number(input.max),Math.max(Number(input.min),v)):defaults[name];
+  }
+  try{
+    const saved=JSON.parse(localStorage.getItem(key)||'null');
+    if(saved&&typeof saved==='object')for(const name of fields)if(typeof saved[name]==='number')values[name]=clampField(name,saved[name]);
+  }catch{}
+  function applyDisplay(persist=false){
+    const parts=[];
+    const amount=values.sharpness/100;
+    const side=-amount,center=1+4*amount;
+    $('ao-sharp-kernel').setAttribute('kernelMatrix',[0,side,0,side,center,side,0,side,0].join(' '));
+    if(amount)parts.push('url("#ao-sharpen")');
+    if(values.brightness!==100)parts.push('brightness('+values.brightness+'%)');
+    if(values.contrast!==100)parts.push('contrast('+values.contrast+'%)');
+    if(values.saturation!==100)parts.push('saturate('+values.saturation+'%)');
+    if(values.warmth)parts.push('sepia('+values.warmth+'%)');
+    paper.style.setProperty('--ao-display-filter',parts.join(' ')||'none');
+    for(const name of fields){
+      const input=$('adjust-'+name);
+      input.value=String(values[name]);$('value-'+name).textContent=values[name]+'%';
+    }
+    for(const b of dialog.querySelectorAll('[data-preset]')){
+      const match=fields.every(name=>values[name]===presets[b.dataset.preset][name]);
+      b.setAttribute('aria-pressed',String(match));
+    }
+    if(persist){try{localStorage.setItem(key,JSON.stringify(values))}catch{}}
+  }
+  for(const name of fields){
+    $('adjust-'+name).addEventListener('input',e=>{
+      values[name]=clampField(name,e.target.value);
+      applyDisplay(true);
+    });
+  }
+  for(const b of dialog.querySelectorAll('[data-preset]'))b.addEventListener('click',()=>{
+    values={...presets[b.dataset.preset]};applyDisplay(true);
+  });
+  $('resetDisplay').addEventListener('click',()=>{values={...defaults};applyDisplay(true)});
+  function layoutZoom(){
+    if(compact.matches){dock.append(group);$('settingsZoom').hidden=false;}
+    else{bar.insertBefore(group,bar.querySelector('.mark-group'));$('settingsZoom').hidden=true;}
+  }
+  layoutZoom();
+  if(compact.addEventListener)compact.addEventListener('change',layoutZoom);
+  else compact.addListener(layoutZoom);
+  opener.setAttribute('aria-expanded','false');
+  opener.addEventListener('click',()=>{
+    if(dialog.open)return;
+    dialog.showModal();opener.setAttribute('aria-expanded','true');close.focus({preventScroll:true});
+  });
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{opener.setAttribute('aria-expanded','false');opener.focus({preventScroll:true})});
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
+  applyDisplay();
 }

@@ -15,6 +15,11 @@ try:
         engine=sys.argv[2] if len(sys.argv)>2 else "chromium"
         browser=getattr(p,engine).launch()
         sizes=[(320,640),(360,800),(390,844),(800,360),(768,1024),(1440,900)] if engine=="chromium" else [(390,844),(800,360),(1440,900)]
+        def zoom_click(page, name):
+            hidden=not page.locator(name).is_visible()
+            if hidden: page.locator("#viewSettingsOpen").click()
+            page.locator(name).click()
+            if hidden: page.locator("#viewSettingsClose").click()
         for width,height in sizes:
             ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<900,reduced_motion="reduce")
             page=ctx.new_page();errors=[]
@@ -52,9 +57,44 @@ try:
                 return p.offsetWidth>0&&Math.abs(p.getBoundingClientRect().left+p.offsetWidth/2-v.getBoundingClientRect().left-v.clientWidth/2)<3;
             }""")
             assert centered(), (engine,width,height,"initial page not centered")
-            for control in ("#prev","#next","#minus","#fit","#plus","#mark","#toc","#quickSearch","#full"):
+
+            for control in ("#prev","#next","#mark","#viewSettingsOpen","#toc","#quickSearch","#full"):
                 box=page.locator(control).bounding_box()
                 assert box["width"]>=43 and box["height"]>=43, (control,box,width,height)
+            if width<=600:
+                assert page.locator("footer").bounding_box()["height"]<=75
+                assert not page.locator("#plus").is_visible()
+                page.locator("#viewSettingsOpen").click()
+            for control in ("#minus","#fit","#plus"):
+                box=page.locator(control).bounding_box()
+                assert box["width"]>=43 and box["height"]>=43, (control,box,width,height)
+            if width<=600: page.locator("#viewSettingsClose").click()
+            # Display controls affect the page only and preserve the source and geometry.
+            before_filter=page.locator("#sheet").bounding_box()
+            page.locator("#viewSettingsOpen").click()
+            page.locator('[data-preset="text"]').click()
+            expect(page.locator("#value-contrast")).to_have_text("115%")
+            expect(page.locator("#value-sharpness")).to_have_text("20%")
+            assert page.evaluate("""() => {
+                const f=getComputedStyle(document.querySelector('#pageSurface')).filter;
+                return f.includes('ao-sharpen')&&f.includes('contrast(')&&getComputedStyle(document.querySelector('header')).filter==='none';
+            }""")
+            page.locator("#adjust-brightness").press("End")
+            expect(page.locator("#value-brightness")).to_have_text("125%")
+            page.locator("#viewSettingsClose").click()
+            after_filter=page.locator("#sheet").bounding_box()
+            assert abs(before_filter["width"]-after_filter["width"])<1
+            page.reload()
+            expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+            page.locator("#viewSettingsOpen").click()
+            expect(page.locator("#value-brightness")).to_have_text("125%")
+            expect(page.locator("#value-sharpness")).to_have_text("20%")
+            page.locator("#resetDisplay").click()
+            expect(page.locator("#value-sharpness")).to_have_text("0%")
+            assert page.evaluate("getComputedStyle(document.querySelector('#pageSurface')).filter==='none'")
+            page.locator("#viewSettingsClose").click()
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+            print(f"PASS {engine} display settings {width}x{height}",flush=True)
             if width>=900:
                 page.locator("#viewport").focus()
                 before=page.locator("#sheet").bounding_box()["width"]
@@ -74,7 +114,7 @@ try:
             expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
             expect(page.locator("#pageSurface")).to_be_visible()
             before=page.locator("#sheet").bounding_box()["width"]
-            page.locator("#plus").click()
+            zoom_click(page, "#plus")
             try:
                 page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.10",arg=before,timeout=5000)
             except Exception:
@@ -89,7 +129,7 @@ try:
                 raise
             expect(page.locator("#pageSurface")).to_be_visible()
             # Force overflow, verify center anchor and both edges are reachable.
-            for _ in range(3): page.locator("#plus").click()
+            for _ in range(3): zoom_click(page, "#plus")
             try:
                 page.wait_for_function("""() => {
                     const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
@@ -127,7 +167,7 @@ try:
             }""")
             page.locator("#prev").click()
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
-            page.locator("#fit").click()
+            zoom_click(page, "#fit")
             page.wait_for_function("()=>Math.abs(zoom-1)<0.01")
             assert centered(), (engine,width,height,"fit not centered")
             page.locator("#mark").click()
@@ -202,7 +242,7 @@ try:
         touch("touchend",[],[[150,320]])
         assert page.locator("#viewport").evaluate("e=>e.scrollLeft")>=old
         expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50")
-        page.locator("#fit").click()
+        zoom_click(page, "#fit")
         page.wait_for_function("()=>Math.abs(zoom-1)<0.01",timeout=5000)
         # Flush geometry after the toolbar reset before recording the baseline.
         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
