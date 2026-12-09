@@ -3,7 +3,7 @@
 const uiProgress=$('progress'),hint=$('pageHint');let jumps=[],scrubbing=false;
 const coreControls=controls;controls=function(){coreControls();$('quickSearch').disabled=!m;uiProgress.disabled=!m;if(!m)return;uiProgress.max=m.pages.length;if(!scrubbing)uiProgress.value=n;uiProgress.setAttribute('aria-valuetext','Сторінка '+n+' із '+m.pages.length);$('backJump').disabled=!jumps.length};
 fit=function(){if(!m)return;const p=m.pages[n-1],c=getComputedStyle(view),w=Math.max(80,view.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)),h=Math.max(80,view.clientHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom));const base=fitMode==='height'?Math.min(w,h*p.width/p.height):Math.min(w,p.width);img.style.width=Math.round(base*zoom)+'px';img.style.aspectRatio=p.width+' / '+p.height};
-function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){if(!m||paper.hidden)return;const before=img.getBoundingClientRect(),v=view.getBoundingClientRect();const fx=(v.left+x-before.left)/before.width,fy=(v.top+y-before.top)/before.height;zoom=Math.max(.75,Math.min(5,value));fit();const after=img.getBoundingClientRect();view.scrollLeft+=after.left+fx*after.width-v.left-x;view.scrollTop+=after.top+fy*after.height-v.top-y}
+function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){if(!m||paper.hidden)return;const before=img.getBoundingClientRect(),v=view.getBoundingClientRect();if(!before.width||!before.height)return;const fx=(v.left+x-before.left)/before.width,fy=(v.top+y-before.top)/before.height;zoom=Math.max(.75,Math.min(5,value));fit();const after=img.getBoundingClientRect();view.scrollLeft+=after.left+fx*after.width-v.left-x;view.scrollTop+=after.top+fy*after.height-v.top-y}
 $('plus').onclick=()=>zoomAt(zoom*1.25);$('minus').onclick=()=>zoomAt(zoom/1.25);
 $('fit').onclick=()=>{zoom=1;fitMode=fitMode==='width'?'height':'width';fit();view.scrollTo(0,0);$('fit').title=fitMode==='width'?'Вписати за висотою':'Вписати за шириною';$('fit').setAttribute('aria-pressed',String(fitMode==='height'))};
 $('quickSearch').onclick=()=>{panel.showModal();setTab('search');$('search').focus()};
@@ -11,11 +11,9 @@ uiProgress.oninput=()=>{scrubbing=true;hint.hidden=false;hint.textContent='Ст�
 uiProgress.onchange=()=>{scrubbing=false;hint.hidden=true;show(Number(uiProgress.value))};
 uiProgress.onblur=()=>{if(scrubbing){scrubbing=false;hint.hidden=true;uiProgress.value=n}};
 $('page').addEventListener('focus',()=> $('page').select());
-function reading(on){document.body.classList.toggle('reading',on);$('exitRead').hidden=!on;requestAnimationFrame(fit)}
+function reading(on){document.body.classList.toggle('reading',on);$('exitRead').hidden=!on;requestAnimationFrame(()=>{fit();if(!on)$('full').focus({preventScroll:true})})}
 $('full').onclick=()=>reading(true);$('exitRead').onclick=()=>reading(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.open&&document.body.classList.contains('reading'))reading(false)});
-view.addEventListener('dblclick',e=>{if(e.target.closest('a')||paper.hidden)return;const v=view.getBoundingClientRect();zoomAt(zoom>1?1:2,e.clientX-v.left,e.clientY-v.top)});
-let lastTap=null;view.addEventListener('touchend',e=>{if(e.changedTouches.length!==1||e.target.closest('a')){lastTap=null;return}const p=e.changedTouches[0],now=performance.now();if(lastTap&&now-lastTap.t<300&&Math.hypot(p.clientX-lastTap.x,p.clientY-lastTap.y)<25){lastTap=null;const v=view.getBoundingClientRect();zoomAt(zoom>1?1:2,p.clientX-v.left,p.clientY-v.top)}else lastTap={t:now,x:p.clientX,y:p.clientY}},{passive:true});
 view.addEventListener('click',e=>{const a=e.target.closest('#links a[href^="#p="]');if(a){jumps.push(n);if(jumps.length>50)jumps.shift()}},true);
 $('backJump').onclick=()=>{if(jumps.length){const p=jumps.pop();panel.close();show(p)}};
 const baseSetTab=setTab;setTab=function(t){baseSetTab(t);$('entries').scrollTop=0;$('backJump').disabled=!jumps.length};
@@ -78,4 +76,123 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
     const k=e.key.toLowerCase();
     if(k==='s'||k==='p'||(!editable(e.target)&&['c','x','a'].includes(k)))e.preventDefault();
   },true);
+}
+
+/* App interaction layer: one gesture recognizer, one page transition. */
+{
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let busy=false, lastVisible=0, animation=null;
+  const oldShow=show;
+  show=async function(p){
+    if(!m||!Number.isFinite(Number(p)))return;
+    const target=Math.max(1,Math.min(m.pages.length,Math.trunc(Number(p))));
+    if(target===lastVisible&&!busy&&!paper.hidden){n=target;controls();return}
+    const t=++seq;const previous=lastVisible;n=target;busy=true;
+    view.classList.add('loading');view.setAttribute('aria-busy','true');
+    $('links').replaceChildren();controls();save('page',n);
+    history.replaceState(null,'','#p='+n);
+    status.hidden=false;status.textContent='Завантаження сторінки '+target+'…';
+    if(!paper.hidden)status.classList.add('floating');
+    try{
+      const src=await load(target);if(t!==seq)return;
+      const pre=new Image();pre.src=src;
+      if(typeof pre.decode==='function'){try{await pre.decode()}catch{if(!pre.complete||!pre.naturalWidth)throw Error('decode')}}
+      else if(!pre.complete)await new Promise((resolve,reject)=>{pre.onload=resolve;pre.onerror=reject});
+      if(t!==seq)return;
+      img.src=src;
+      if(typeof img.decode==='function'){try{await img.decode()}catch{if(!img.complete||!img.naturalWidth)throw Error('decode')}}
+      if(t!==seq)return;
+      img.alt='Сторінка '+target;fit();paper.hidden=false;
+      view.scrollTo(0,0);status.hidden=true;lastVisible=target;
+      if(animation){animation.cancel();animation=null}
+      if(!motion.matches&&typeof paper.animate==='function'){
+        const offset=previous&&target<previous?-12:12;
+        animation=paper.animate([{opacity:.72,transform:'translateX('+offset+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:170,easing:'cubic-bezier(.2,.75,.25,1)'});
+      }
+      links(target,t);trim(target);
+      for(const i of [target-1,target+1])if(i>=1&&i<=m.pages.length)load(i).catch(()=>{});
+    }catch{if(t===seq){paper.hidden=true;status.hidden=false;status.textContent='Не вдалося завантажити сторінку. Натисніть для повтору.'}}
+    finally{if(t===seq){busy=false;status.classList.remove('floating');view.classList.remove('loading');view.removeAttribute('aria-busy')}}
+  };
+  // Avoid retaining a document image through many page transitions; the core cache remains bounded.
+  const touchPoints=e=>Array.from(e.touches).map(t=>({x:t.clientX,y:t.clientY}));
+  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let gesture=null,lastTap=null,blockClickUntil=0,frame=0,pending=null;
+  const canSwipe=()=>zoom<=1.01&&view.scrollWidth<=view.clientWidth+3;
+  const linkTarget=e=>e.target instanceof Element&&!!e.target.closest('a,button,input');
+  const stopOld=e=>e.stopImmediatePropagation();
+  function pinchFrame(){
+    frame=0;if(!pending||!gesture||gesture.type!=='pinch'){pending=null;return}
+    const {a,b}=pending;pending=null;
+    const center=mid(a,b),v=view.getBoundingClientRect();
+    zoom=Math.max(.75,Math.min(5,gesture.z*dist(a,b)/Math.max(1,gesture.distance)));
+    fit();
+    const rect=img.getBoundingClientRect();
+    view.scrollLeft+=rect.left+gesture.fx*rect.width-center.x;
+    view.scrollTop+=rect.top+gesture.fy*rect.height-center.y;
+  }
+  function startPinch(a,b){
+    const center=mid(a,b),rect=img.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    gesture={type:'pinch',z:zoom,distance:dist(a,b),fx:(center.x-rect.left)/rect.width,fy:(center.y-rect.top)/rect.height};
+    lastTap=null;
+  }
+  function touchStart(e){
+    stopOld(e);if(!m||paper.hidden||busy){gesture=null;return}
+    const p=touchPoints(e);
+    if(p.length>=2){e.preventDefault();startPinch(p[0],p[1]);return}
+    if(p.length===1){gesture={type:'undecided',start:p[0],last:p[0],at:performance.now(),link:linkTarget(e),swipe:canSwipe()};}
+  }
+  function touchMove(e){
+    stopOld(e);if(!gesture||busy)return;
+    const p=touchPoints(e);
+    if(p.length>=2){e.preventDefault();if(gesture.type!=='pinch')startPinch(p[0],p[1]);pending={a:p[0],b:p[1]};if(!frame)frame=requestAnimationFrame(pinchFrame);return}
+    if(p.length!==1||gesture.type==='pinch')return;
+    const pt=p[0],dx=pt.x-gesture.start.x,dy=pt.y-gesture.start.y;
+    if(gesture.type==='undecided'&&Math.hypot(dx,dy)>9){
+      gesture.type=gesture.swipe&&Math.abs(dx)>1.4*Math.abs(dy)?'swipe':'pan';
+      lastTap=null;
+    }
+    if(gesture.type==='pan'||gesture.type==='swipe'){
+      e.preventDefault();
+      if(gesture.type==='pan'){view.scrollLeft-=pt.x-gesture.last.x;view.scrollTop-=pt.y-gesture.last.y;}
+      gesture.last=pt;
+    }
+  }
+  function touchEnd(e){
+    stopOld(e);if(!gesture)return;
+    if(frame){cancelAnimationFrame(frame);frame=0;pinchFrame()}
+    const g=gesture, remaining=touchPoints(e);
+    if(remaining.length>=2){startPinch(remaining[0],remaining[1]);return}
+    if(remaining.length===1){gesture={type:'pan',start:remaining[0],last:remaining[0],at:performance.now(),swipe:false,link:false};blockClickUntil=performance.now()+350;return}
+    gesture=null;
+    const t=e.changedTouches[0];if(!t)return;
+    if(g.type==='swipe'){
+      e.preventDefault();blockClickUntil=performance.now()+350;
+      const dx=t.clientX-g.start.x,dy=t.clientY-g.start.y;
+      if(Math.abs(dx)>Math.min(85,view.clientWidth*.19)&&Math.abs(dx)>1.4*Math.abs(dy))show(n+(dx<0?1:-1));
+    }else if(g.type==='pan'||g.type==='pinch'){
+      e.preventDefault();blockClickUntil=performance.now()+350;
+    }else if(!g.link&&performance.now()-g.at<350){
+      const now=performance.now();
+      if(lastTap&&now-lastTap.t<320&&Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<28){
+        e.preventDefault();blockClickUntil=now+350;lastTap=null;
+        const r=view.getBoundingClientRect();zoomAt(zoom>1.05?1:2,t.clientX-r.left,t.clientY-r.top);
+      }else lastTap={t:now,x:t.clientX,y:t.clientY};
+    }else lastTap=null;
+  }
+  function touchCancel(e){stopOld(e);gesture=null;lastTap=null;pending=null;if(frame)cancelAnimationFrame(frame);frame=0}
+  const opts={capture:true,passive:false};
+  view.addEventListener('touchstart',touchStart,opts);
+  view.addEventListener('touchmove',touchMove,opts);
+  view.addEventListener('touchend',touchEnd,opts);
+  view.addEventListener('touchcancel',touchCancel,opts);
+  view.addEventListener('click',e=>{if(busy||performance.now()<blockClickUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
+  view.addEventListener('dblclick',e=>{if(busy||linkTarget(e)||performance.now()<blockClickUntil)return;const r=view.getBoundingClientRect();zoomAt(zoom>1.05?1:2,e.clientX-r.left,e.clientY-r.top)});
+  view.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+  view.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+  // Browser back/escape closes the dialog; input interaction remains native.
+  panel.addEventListener('click',e=>{if(e.target===panel){const r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close()}});
+  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>requestAnimationFrame(fit));ro.observe(view)}
 }
