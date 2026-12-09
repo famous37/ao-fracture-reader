@@ -143,3 +143,6 @@ body.reading #viewport{padding:0}
   .toolbar button:hover:not(:disabled){background:var(--soft);color:var(--accent)}
   #fit:hover:not(:disabled){background:var(--soft)}
 }
+
+/* Keep the horizontal reading area stable when the vertical scrollbar appears. */
+#viewport{scrollbar-gutter:stable;direction:ltr}

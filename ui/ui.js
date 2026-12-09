@@ -14,48 +14,68 @@ function updateFitControl(){
   b.setAttribute('aria-label',b.title);
   b.setAttribute('aria-pressed',String(height));
 }
+function centerPageHorizontal(){
+  const r=view.getBoundingClientRect(), b=paper.getBoundingClientRect();
+  view.scrollLeft+=b.left+b.width/2-(r.left+view.clientLeft+view.clientWidth/2);
+}
 function centerPageStart(){
-  view.scrollLeft=Math.max(0,(view.scrollWidth-view.clientWidth)/2);
+  centerPageHorizontal();
   view.scrollTop=0;
+}
+function readAnchor(x,y){
+  const b=paper.getBoundingClientRect(),r=view.getBoundingClientRect();
+  return {fx:b.width?clampUnit((r.left+view.clientLeft+x-b.left)/b.width):.5,
+          fy:b.height?clampUnit((r.top+view.clientTop+y-b.top)/b.height):.5};
+}
+function restoreAnchor(a,x,y){
+  const b=paper.getBoundingClientRect(),r=view.getBoundingClientRect();
+  view.scrollLeft+=b.left+a.fx*b.width-(r.left+view.clientLeft+x);
+  view.scrollTop+=b.top+a.fy*b.height-(r.top+view.clientTop+y);
 }
 fit=function(){
   if(!m||paper.hidden)return;
   const p=m.pages[n-1],c=getComputedStyle(view);
-  const cw=view.clientWidth,ch=view.clientHeight;
-  const pl=parseFloat(c.paddingLeft)||0,pt=parseFloat(c.paddingTop)||0;
-  const w=Math.max(1,Math.floor(cw-pl-(parseFloat(c.paddingRight)||0)));
-  const h=Math.max(1,Math.floor(ch-pt-(parseFloat(c.paddingBottom)||0)));
+  const pl=parseFloat(c.paddingLeft)||0,pr=parseFloat(c.paddingRight)||0;
+  const pt=parseFloat(c.paddingTop)||0,pb=parseFloat(c.paddingBottom)||0;
   const pw=Number(p.width)||img.naturalWidth,ph=Number(p.height)||img.naturalHeight;
   if(!(pw>0&&ph>0))return;
-  const base=fitMode==='height'?Math.min(w,h*pw/ph):Math.min(w,pw);
-  const width=Math.max(1,Math.round(base*zoom)),height=Math.max(1,Math.round(width*ph/pw));
-  const sw=Math.max(w,width),sh=Math.max(h,height);
   const old=fitted;
-  const resized=old&&old.n===n&&old.mode===fitMode&&old.zoom===zoom&&(old.cw!==cw||old.ch!==ch||old.pl!==pl||old.pt!==pt||old.sw!==sw||old.sh!==sh);
-  const fx=resized?clampUnit((view.scrollLeft+old.cw/2-old.pl-(old.sw-old.width)/2)/old.width):.5;
-  const fy=resized?clampUnit((view.scrollTop+old.ch/2-old.pt-(old.sh-old.height)/2)/old.height):.5;
+  const same=old&&old.n===n&&old.mode===fitMode&&old.zoom===zoom;
+  const resized=same&&(old.cw!==view.clientWidth||old.ch!==view.clientHeight||old.pl!==pl||old.pt!==pt);
+  const a=resized?readAnchor(view.clientWidth/2,view.clientHeight/2):null;
+  const wasCentered=resized&&Math.abs(a.fx-.5)<.025;
   stage.hidden=false;
-  stage.style.width=sw+'px';stage.style.height=sh+'px';
-  paper.style.width=width+'px';paper.style.height=height+'px';
-  img.style.width=width+'px';img.style.height=height+'px';
-  img.style.minWidth=width+'px';img.style.maxWidth='none';img.style.aspectRatio='auto';
-  fitted={n,mode:fitMode,zoom,cw,ch,pl,pt,sw,sh,width,height};
-  if(resized){
-    view.scrollLeft=pl+(sw-width)/2+fx*width-cw/2;
-    view.scrollTop=pt+(sh-height)/2+fy*height-ch/2;
+  // Layout can change client dimensions when either scrollbar appears. Settle synchronously.
+  let cw,ch,w,h,width,height,sw,sh;
+  for(let i=0;i<4;i++){
+    cw=view.clientWidth;ch=view.clientHeight;
+    w=Math.max(1,Math.floor(cw-pl-pr));h=Math.max(1,Math.floor(ch-pt-pb));
+    const base=fitMode==='height'?Math.min(w,h*pw/ph):Math.min(w,pw);
+    width=Math.max(1,Math.round(base*zoom));height=Math.max(1,Math.round(width*ph/pw));
+    sw=Math.max(w,width);sh=Math.max(h,height);
+    stage.style.width=sw+'px';stage.style.height=sh+'px';
+    paper.style.width=width+'px';paper.style.height=height+'px';
+    img.style.width=width+'px';img.style.height=height+'px';
+    img.style.minWidth=width+'px';img.style.maxWidth='none';img.style.aspectRatio='auto';
+    if(view.clientWidth===cw&&view.clientHeight===ch)break;
+  }
+  fitted={n,mode:fitMode,zoom,cw:view.clientWidth,ch:view.clientHeight,pl,pt,sw,sh,width,height};
+  if(a){
+    restoreAnchor(a,view.clientWidth/2,view.clientHeight/2);
+    if(wasCentered)centerPageHorizontal();
   }
   updateFitControl();
 };
-function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){
+function zoomAt(value,x,y){
   if(!m||paper.hidden||!Number.isFinite(value))return;
-  const before=paper.getBoundingClientRect(),v=view.getBoundingClientRect();
-  const fx=before.width?clampUnit((v.left+x-before.left)/before.width):.5;
-  const fy=before.height?clampUnit((v.top+y-before.top)/before.height):.5;
+  const centered=x===undefined||y===undefined;
+  if(centered){x=view.clientWidth/2;y=view.clientHeight/2;}
+  const a=readAnchor(x,y);
+  if(centered)a.fx=.5;
   zoom=Math.max(.75,Math.min(5,value));
   fit();
-  const after=paper.getBoundingClientRect();
-  view.scrollLeft+=after.left+fx*after.width-v.left-x;
-  view.scrollTop+=after.top+fy*after.height-v.top-y;
+  restoreAnchor(a,centered?view.clientWidth/2:x,centered?view.clientHeight/2:y);
+  if(centered)centerPageHorizontal();
 }
 $('plus').onclick=()=>zoomAt(zoom*1.25);$('minus').onclick=()=>zoomAt(zoom/1.25);
 $('fit').onclick=()=>{

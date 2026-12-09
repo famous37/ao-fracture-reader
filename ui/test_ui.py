@@ -90,11 +90,20 @@ try:
             expect(page.locator("#pageSurface")).to_be_visible()
             # Force overflow, verify center anchor and both edges are reachable.
             for _ in range(3): page.locator("#plus").click()
-            page.wait_for_function("""() => {
-                const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
-                const r=v.getBoundingClientRect(),b=p.getBoundingClientRect();
-                return p.offsetWidth>v.clientWidth&&Math.abs(b.left+b.width/2-r.left-v.clientWidth/2)<4;
-            }""")
+            try:
+                page.wait_for_function("""() => {
+                    const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                    const r=v.getBoundingClientRect(),b=p.getBoundingClientRect();
+                    return p.offsetWidth>v.clientWidth&&Math.abs(b.left+b.width/2-r.left-v.clientLeft-v.clientWidth/2)<4;
+                }""",timeout=5000)
+            except Exception:
+                print("CENTER DIAGNOSTIC",engine,width,height,page.evaluate("""() => {
+                    const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                    return {zoom,fitMode,clientWidth:v.clientWidth,clientHeight:v.clientHeight,
+                        scrollWidth:v.scrollWidth,scrollLeft:v.scrollLeft,paper:p.getBoundingClientRect().toJSON(),
+                        view:v.getBoundingClientRect().toJSON(),fitted};
+                }"""),"errors",errors,flush=True)
+                raise
             assert page.evaluate("""() => {
                 const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
                 const old=v.scrollLeft; v.scrollLeft=0;
