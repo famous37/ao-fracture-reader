@@ -35,8 +35,12 @@ function restoreAnchor(a,x,y){
 fit=function(){
   if(!m||paper.hidden)return;
   const p=m.pages[n-1],c=getComputedStyle(view);
-  const pl=parseFloat(c.paddingLeft)||0,pr=parseFloat(c.paddingRight)||0;
-  const pt=parseFloat(c.paddingTop)||0,pb=parseFloat(c.paddingBottom)||0;
+  // Measure a real CSS length, including clamp() and viewport-relative units.
+  // The inset belongs to the scrollable stage, not the browser's scrollport.
+  stage.style.padding='var(--page-inset)';
+  const g=getComputedStyle(stage);
+  const pl=parseFloat(g.paddingLeft)||0,pr=parseFloat(g.paddingRight)||0;
+  const pt=parseFloat(g.paddingTop)||0,pb=parseFloat(g.paddingBottom)||0;
   const pw=Number(p.width)||img.naturalWidth,ph=Number(p.height)||img.naturalHeight;
   if(!(pw>0&&ph>0))return;
   const old=fitted;
@@ -52,7 +56,7 @@ fit=function(){
     w=Math.max(1,Math.floor(cw-pl-pr));h=Math.max(1,Math.floor(ch-pt-pb));
     const base=fitMode==='height'?Math.min(w,h*pw/ph):Math.min(w,pw);
     width=Math.max(1,Math.round(base*zoom));height=Math.max(1,Math.round(width*ph/pw));
-    sw=Math.max(w,width);sh=Math.max(h,height);
+    sw=Math.max(cw,Math.ceil(width+pl+pr));sh=Math.max(ch,Math.ceil(height+pt+pb));
     stage.style.width=sw+'px';stage.style.height=sh+'px';
     paper.style.width=width+'px';paper.style.height=height+'px';
     img.style.width=width+'px';img.style.height=height+'px';

@@ -104,14 +104,21 @@ try:
                         view:v.getBoundingClientRect().toJSON(),fitted};
                 }"""),"errors",errors,flush=True)
                 raise
-            assert page.evaluate("""() => {
+            edges=page.evaluate("""() => {
                 const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
-                const old=v.scrollLeft; v.scrollLeft=0;
-                const left=p.getBoundingClientRect().left>=v.getBoundingClientRect().left-1;
-                v.scrollLeft=v.scrollWidth;
-                const right=p.getBoundingClientRect().right<=v.getBoundingClientRect().left+v.clientWidth+1;
-                v.scrollLeft=old;return left&&right;
-            }"""), "zoomed edges unreachable"
+                const r=v.getBoundingClientRect(),x=r.left+v.clientLeft,y=r.top+v.clientTop;
+                const oldX=v.scrollLeft,oldY=v.scrollTop;
+                v.scrollLeft=0;v.scrollTop=0;
+                const first=p.getBoundingClientRect();
+                v.scrollLeft=v.scrollWidth;v.scrollTop=v.scrollHeight;
+                const last=p.getBoundingClientRect();
+                const result={left:first.left-x,top:first.top-y,
+                    right:x+v.clientWidth-last.right,bottom:y+v.clientHeight-last.bottom,
+                    clientWidth:v.clientWidth,clientHeight:v.clientHeight,
+                    scrollWidth:v.scrollWidth,scrollHeight:v.scrollHeight};
+                v.scrollLeft=oldX;v.scrollTop=oldY;return result;
+            }""")
+            assert min(edges[k] for k in ("left","right","top","bottom"))>=-1, (engine,width,height,"zoomed edges unreachable",edges)
             page.locator("#next").click()
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 51",timeout=30000)
             page.wait_for_function("""() => {

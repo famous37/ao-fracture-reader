@@ -145,4 +145,7 @@ body.reading #viewport{padding:0}
 }
 
 /* Keep the horizontal reading area stable when the vertical scrollbar appears. */
-#viewport{scrollbar-gutter:stable;direction:ltr}
+#viewport{scrollbar-gutter:auto;direction:ltr;padding:0;--page-inset:clamp(4px,1.1vw,18px)}
+#stage{box-sizing:border-box;padding:0}
+@media(orientation:landscape) and (max-height:480px){#viewport{--page-inset:4px}}
+body.reading #viewport{--page-inset:0px}
