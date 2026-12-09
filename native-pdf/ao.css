@@ -1,0 +1,27 @@
+/* AO reading layer for the official PDF.js generic viewer. */
+:root{--ao-accent:#175276;--ao-surface:#f8fafb;--ao-ink:#20313d;--ao-line:#d1dde5}
+@media(prefers-color-scheme:dark){:root{--ao-accent:#9cc9ed;--ao-surface:#1b2833;--ao-ink:#edf3f7;--ao-line:#344653}}
+#aoSettingsButton{width:38px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;border-radius:6px;color:var(--ao-accent);cursor:pointer}
+#aoSettingsButton svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#aoSettingsButton:hover{background:color-mix(in srgb,var(--ao-accent) 12%,transparent)}
+#aoSettingsButton:focus-visible,#aoSettings button:focus-visible,#aoSettings input:focus-visible{outline:2px solid var(--ao-accent);outline-offset:2px}
+#printButton,#downloadButton,#secondaryPrint,#secondaryDownload,#secondaryOpenFile,#openFile,#editorModeButtons,#editorModeButtonsDivider{display:none!important}
+.pdfViewer .page .canvasWrapper canvas{filter:var(--ao-page-filter,none)}
+#aoSettings{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:min(86dvh,720px);margin:auto;padding:14px 16px;border:1px solid var(--ao-line);border-radius:16px;background:var(--ao-surface);color:var(--ao-ink);font:14px system-ui,sans-serif;box-shadow:0 12px 40px #0003;overflow:auto}
+#aoSettings::backdrop{background:#0005}
+#aoSettings .ao-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+#aoSettings .ao-head strong{font-size:17px}
+#aoSettings button{font:inherit;color:inherit;border:1px solid var(--ao-line);background:transparent;min-height:44px;border-radius:9px;padding:7px 10px;cursor:pointer}
+#aoSettings [aria-pressed=true]{background:var(--ao-accent);color:var(--ao-surface)}
+#aoSettings .ao-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#aoSettings .ao-presets button{padding-inline:4px;font-size:12px}
+#aoSettings .ao-label{display:flex;justify-content:space-between;gap:8px;margin:12px 0 3px}
+#aoSettings output{font-variant-numeric:tabular-nums;color:var(--ao-accent)}
+#aoSettings input[type=range]{display:block;width:100%;height:28px;accent-color:var(--ao-accent)}
+#aoSettings .ao-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#aoSettings .ao-actions button{flex:1}
+#aoSettings .ao-note{font-size:12px;line-height:1.5;opacity:.8}
+#aoBookmarks{display:grid;gap:5px;max-height:150px;overflow:auto}
+#aoBookmarks .ao-mark-row{display:flex;gap:6px}
+#aoBookmarks .ao-mark-row button:first-child{flex:1;text-align:left}
+@media(max-width:600px){#aoSettings{width:100%;max-width:100%;max-height:78dvh;margin:auto 0 0;border-radius:16px 16px 0 0;padding-bottom:max(14px,env(safe-area-inset-bottom))}#aoSettingsButton{min-width:38px;touch-action:manipulation}}

@@ -1,0 +1,5 @@
+# AO Reader — Native PDF preview
+
+The official PDF.js legacy generic viewer (6.5.438) renders the original PDF on demand. No pre-rendered page images are produced. The workflow accepts the exact original source either from the existing draft release 474811707 (asset `AO_UA_Original.pdf`) or, if absent, from the owner-authorized Google Drive link. Do not publish that draft. The build validates the exact 305206198-byte file, SHA-256 and 1062-page count, and samples the text layer before browser tests.
+
+The workflow never changes Drive sharing settings. If neither source is accessible or the checksum differs, it stops before testing. The combined Pages workflow publishes the tested PDF preview under /native/ while retaining the existing reader at the site root. The PDF is publicly retrievable at its hosted URL. The stable reader's original UI and book assets remain unchanged. Public deployment should be enabled only after successful tests and with appropriate publication rights. Once a PDF is publicly hosted it can be retrieved by a determined reader, even when download/print controls are hidden.
