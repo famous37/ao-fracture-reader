@@ -1,5 +1,10 @@
 name: Import reader from draft release
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'ui/**'
+      - '.github/workflows/import-draft.yml'
   workflow_dispatch:
     inputs:
       rights_confirmed:
@@ -16,13 +21,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: inputs.rights_confirmed
+    if: github.event_name == 'push' || inputs.rights_confirmed
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
       - name: Retrieve verified draft assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,6 +63,18 @@ jobs:
           PY
           rm -f ao-fracture-reader/README.md
           test "$(du -sb ao-fracture-reader | cut -f1)" -lt 1000000000
+      - name: Apply updated interface
+        run: |
+          cp ui/index.html ui/style.css ui/ui.js /tmp/ao-import/ao-fracture-reader/
+          test -f /tmp/ao-import/ao-fracture-reader/ui.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test actual reader in Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python ui/test_ui.py /tmp/ao-import/ao-fracture-reader
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
