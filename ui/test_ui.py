@@ -42,9 +42,22 @@ try:
             page.locator("#next").click()
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
             expect(page.locator("#paper")).to_be_visible()
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+            expect(page.locator("#pageSurface")).to_be_visible()
             before=page.locator("#sheet").bounding_box()["width"]
             page.locator("#plus").click()
-            assert page.locator("#sheet").bounding_box()["width"]>before
+            try:
+                page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.10",arg=before,timeout=5000)
+            except Exception:
+                print("ZOOM DIAGNOSTIC",page.evaluate("""() => ({
+                    width:document.querySelector('#sheet').getBoundingClientRect().width,
+                    paper:document.querySelector('#paper').getBoundingClientRect().width,
+                    view:document.querySelector('#viewport').clientWidth,
+                    inline:document.querySelector('#sheet').style.cssText,
+                    zoom:typeof zoom==='undefined'?null:zoom,
+                    fitMode:typeof fitMode==='undefined'?null:fitMode
+                })"""),"before",before,"errors",errors,flush=True)
+                raise
             expect(page.locator("#pageSurface")).to_be_visible()
             page.locator("#fit").click()
             page.locator("#mark").click()
@@ -82,6 +95,7 @@ try:
         page=ctx.new_page()
         page.goto(url+"#p=49")
         expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+        expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
         def touch(kind, points, changed=None):
             page.locator("#pageSurface").evaluate("""(el,p)=>{
                 const e=new Event(p.kind,{bubbles:true,cancelable:true});
@@ -93,6 +107,7 @@ try:
         touch("touchmove",[[160,303]])
         touch("touchend",[],[[100,303]])
         expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
+        expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
         expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
         before=page.locator("#sheet").bounding_box()["width"]
         touch("touchstart",[[130,300],[220,300]])
