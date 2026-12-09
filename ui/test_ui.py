@@ -20,6 +20,20 @@ try:
             page.goto(url+"#p=49")
             expect(page.locator("#paper")).to_be_visible(timeout=30000)
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 49")
+            expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+            assert page.evaluate("getComputedStyle(document.querySelector('#sheet')).pointerEvents === 'none'")
+            assert page.evaluate("getComputedStyle(document.querySelector('#sheet')).opacity === '0'")
+            assert page.evaluate("""() => {
+                const c=document.querySelector('#pageSurface');
+                const r=c.getBoundingClientRect();
+                const hit=document.elementFromPoint(r.left+3,r.top+3);
+                return hit && hit.tagName!=='IMG' && c.width>0 && c.height>0;
+            }""")
+            for event in ("contextmenu","copy","cut","dragstart","selectstart"):
+                assert page.locator("#pageSurface").evaluate(
+                    "(el,type)=>!el.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}))", event)
+            assert page.locator("#page").evaluate(
+                "el=>el.dispatchEvent(new Event('copy',{bubbles:true,cancelable:true}))")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert page.evaluate("document.querySelector('.toolbar').scrollWidth <= document.querySelector('.toolbar').clientWidth")
             assert page.locator("#prev").bounding_box()["y"]==page.locator("#next").bounding_box()["y"]
@@ -29,6 +43,7 @@ try:
             before=page.locator("#sheet").bounding_box()["width"]
             page.locator("#plus").click()
             assert page.locator("#sheet").bounding_box()["width"]>before
+            expect(page.locator("#pageSurface")).to_be_visible()
             page.locator("#fit").click()
             page.locator("#mark").click()
             expect(page.locator("#mark")).to_have_text("★")
