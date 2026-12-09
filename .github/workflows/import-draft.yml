@@ -122,17 +122,14 @@ jobs:
           test -f "$root/native/chunks.json"
           test ! -e "$root/native/book.pdf"
           mv "$root/index.html" "$root/classic.html"
-          cat > "$root/index.html" <<'HTML'
-          <!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Принципи лікування переломів AO</title></head>
-          <body><a href="native/index.html?v=6.3.0">Відкрити книгу</a> · <a href="classic.html">Резервний читач</a><script>
-          const dest=new URL('native/index.html',location.href);dest.searchParams.set('v','6.3.0');dest.hash=location.hash;location.replace(dest.href);
-          </script></body></html>
-          HTML
+          cp ui/entry.html "$root/index.html"
           printf 'User-agent: *\nDisallow: /ao-fracture-reader/\n' > "$root/robots.txt"
           test -f "$root/classic.html"
           size=$(du -sb "$root" | cut -f1)
           echo "Combined Pages deployment: $size bytes"
           test "$size" -lt 1000000000
+      - name: Test public entry inside an embedded reader and preserve page bookmarks
+        run: python ui/test_entry.py /tmp/ao-import/ao-fracture-reader
       - name: Preserve verified source in the existing unpublished import draft
         env:
           GH_TOKEN: ${{ github.token }}
