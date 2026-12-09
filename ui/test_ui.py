@@ -12,9 +12,11 @@ try:
         except OSError:time.sleep(.2)
     else:raise RuntimeError("Test server unavailable")
     with sync_playwright() as p:
-        browser=p.chromium.launch()
-        for width,height in [(320,640),(360,800),(390,844),(800,360),(768,1024),(1440,900)]:
-            ctx=browser.new_context(viewport={"width":width,"height":height},is_mobile=False)
+        engine=sys.argv[2] if len(sys.argv)>2 else "chromium"
+        browser=getattr(p,engine).launch()
+        sizes=[(320,640),(360,800),(390,844),(800,360),(768,1024),(1440,900)] if engine=="chromium" else [(390,844),(800,360),(1440,900)]
+        for width,height in sizes:
+            ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<900,reduced_motion="reduce")
             page=ctx.new_page();errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
             page.goto(url+"#p=49")
@@ -73,8 +75,45 @@ try:
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
             page.reload();expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
             assert not errors,errors
-            print(f"PASS {width}x{height}",flush=True)
+            print(f"PASS {engine} {width}x{height}",flush=True)
             ctx.close()
+        # Exercise the actual shared touch recognizer, independently of browser-specific Touch constructors.
+        ctx=browser.new_context(viewport={"width":390,"height":844},has_touch=True,reduced_motion="reduce")
+        page=ctx.new_page()
+        page.goto(url+"#p=49")
+        expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+        def touch(kind, points, changed=None):
+            page.locator("#pageSurface").evaluate("""(el,p)=>{
+                const e=new Event(p.kind,{bubbles:true,cancelable:true});
+                const map=a=>a.map(([x,y])=>({clientX:x,clientY:y}));
+                Object.defineProperties(e,{touches:{value:map(p.points)},changedTouches:{value:map(p.changed)}});
+                el.dispatchEvent(e);
+            }""",{"kind":kind,"points":points,"changed":changed if changed is not None else points})
+        touch("touchstart",[[300,300]])
+        touch("touchmove",[[160,303]])
+        touch("touchend",[],[[100,303]])
+        expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
+        expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+        before=page.locator("#sheet").bounding_box()["width"]
+        touch("touchstart",[[130,300],[220,300]])
+        touch("touchmove",[[75,300],[275,300]])
+        touch("touchend",[],[[75,300],[275,300]])
+        assert page.locator("#sheet").bounding_box()["width"]>before*1.4
+        # A pan must move the enlarged page, not turn it.
+        old=page.locator("#viewport").evaluate("e=>e.scrollLeft")
+        touch("touchstart",[[270,320]])
+        touch("touchmove",[[150,320]])
+        touch("touchend",[],[[150,320]])
+        assert page.locator("#viewport").evaluate("e=>e.scrollLeft")>=old
+        expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50")
+        page.locator("#fit").click()
+        before=page.locator("#sheet").bounding_box()["width"]
+        for _ in range(2):
+            touch("touchstart",[[180,300]])
+            touch("touchend",[],[[180,300]])
+        assert page.locator("#sheet").bounding_box()["width"]>before*1.4
+        ctx.close()
+        print(f"PASS {engine} gesture recognizer",flush=True)
         browser.close()
 finally:
     proc.terminate();proc.wait(timeout=10)
