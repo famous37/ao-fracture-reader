@@ -23,7 +23,7 @@ jobs:
   deploy:
     if: github.event_name == 'push' || inputs.rights_confirmed
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -70,11 +70,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test actual reader in Chromium
+      - name: Test actual reader in Chromium, Firefox and WebKit
         run: |
           pip install playwright
-          python -m playwright install --with-deps chromium
-          python ui/test_ui.py /tmp/ao-import/ao-fracture-reader
+          python -m playwright install --with-deps chromium firefox webkit
+          for engine in chromium firefox webkit; do
+            python ui/test_ui.py /tmp/ao-import/ao-fracture-reader "$engine"
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
