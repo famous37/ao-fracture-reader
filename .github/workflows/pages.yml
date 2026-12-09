@@ -1,0 +1,39 @@
+name: Publish AO reader
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate reader package
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('.')
+          assert (root/'index.html').is_file(), 'Missing reader'
+          data=json.loads((root/'manifest.json').read_text())
+          assert len(data['pages'])==1062, 'Unexpected page count'
+          assert all((root/p['src']).is_file() for p in data['pages']), 'Missing pages'
+          assert not any(root.rglob('*.pdf')), 'PDF must not be included'
+          PY
+          mkdir -p /tmp/ao-site
+          cp -r index.html style.css reader.js manifest.json pages links search .nojekyll /tmp/ao-site/
+          test "$(du -sb /tmp/ao-site | cut -f1)" -lt 1000000000
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/ao-site
+      - id: deployment
+        uses: actions/deploy-pages@v4
