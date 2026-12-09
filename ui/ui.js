@@ -410,17 +410,56 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   layoutZoom();
   if(compact.addEventListener)compact.addEventListener('change',layoutZoom);
   else compact.addListener(layoutZoom);
+
+  // Some engines restore the scroll position saved by showModal() on close,
+  // undoing a zoom performed while the modal was open. Preserve the new
+  // reading coordinates independently of dialog focus restoration.
+  let readingPosition=null, centerAfterClose=false, session=0;
+  function rememberPosition(center=false){
+    readingPosition={left:view.scrollLeft,top:view.scrollTop,page:n,zoom};
+    centerAfterClose=center;
+  }
+  function restorePosition(position,center){
+    if(!position||position.page!==n||position.zoom!==zoom||paper.hidden)return;
+    view.scrollLeft=position.left;
+    view.scrollTop=position.top;
+    if(center)centerPageHorizontal();
+  }
+  for(const id of ['minus','plus','fit']){
+    $(id).addEventListener('click',()=>{
+      if(dialog.open)rememberPosition(true);
+    });
+  }
   opener.setAttribute('aria-expanded','false');
   opener.addEventListener('click',()=>{
     if(dialog.open)return;
+    session++;
+    rememberPosition();
     dialog.showModal();opener.setAttribute('aria-expanded','true');close.focus({preventScroll:true});
+    restorePosition(readingPosition,false);
   });
-  close.addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{opener.setAttribute('aria-expanded','false');opener.focus({preventScroll:true})});
+  function finishSettings(){
+    if(!dialog.open)return;
+    const position=readingPosition,center=centerAfterClose;
+    dialog.close();
+    restorePosition(position,center);
+  }
+  close.addEventListener('click',finishSettings);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();finishSettings()});
+  dialog.addEventListener('close',()=>{
+    if(dialog.open)return;
+    const position=readingPosition,center=centerAfterClose,token=session;
+    opener.setAttribute('aria-expanded','false');
+    opener.focus({preventScroll:true});
+    restorePosition(position,center);
+    requestAnimationFrame(()=>{
+      if(token===session&&!dialog.open)restorePosition(position,center);
+    });
+  });
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog)return;
     const r=dialog.getBoundingClientRect();
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)finishSettings();
   });
   applyDisplay();
 }

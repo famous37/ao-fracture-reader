@@ -19,7 +19,13 @@ try:
             hidden=not page.locator(name).is_visible()
             if hidden: page.locator("#viewSettingsOpen").click()
             page.locator(name).click()
-            if hidden: page.locator("#viewSettingsClose").click()
+            if hidden:
+                page.locator("#viewSettingsClose").click()
+                page.wait_for_function("""() => {
+                    const v=document.querySelector('#viewport'),p=document.querySelector('#paper');
+                    const r=v.getBoundingClientRect(),b=p.getBoundingClientRect();
+                    return Math.abs(b.left+b.width/2-r.left-v.clientLeft-v.clientWidth/2)<4;
+                }""",timeout=5000)
         for width,height in sizes:
             ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<900,reduced_motion="reduce")
             page=ctx.new_page();errors=[]
