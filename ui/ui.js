@@ -140,24 +140,24 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   const touchPoints=e=>Array.from(e.touches).map(t=>({x:t.clientX,y:t.clientY}));
   const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  let gesture=null,lastTap=null,blockClickUntil=0,frame=0,pending=null;
+  let gesture=null,lastTap=null,blockClickUntil=0;
   const canSwipe=()=>zoom<=1.01&&view.scrollWidth<=view.clientWidth+3;
   const linkTarget=e=>e.target instanceof Element&&!!e.target.closest('a,button,input');
   const stopOld=e=>e.stopImmediatePropagation();
-  function pinchFrame(){
-    frame=0;if(!pending||!gesture||gesture.type!=='pinch'){pending=null;return}
-    const {a,b}=pending;pending=null;
-    const center=mid(a,b),v=view.getBoundingClientRect();
-    zoom=Math.max(.75,Math.min(5,gesture.z*dist(a,b)/Math.max(1,gesture.distance)));
+  function applyPinch(a,b){
+    if(!gesture||gesture.type!=='pinch')return;
+    const center=mid(a,b);
+    zoom=Math.max(.75,Math.min(5,gesture.z*dist(a,b)/gesture.distance));
     fit();
-    const rect=img.getBoundingClientRect();
+    const rect=paper.getBoundingClientRect();
     view.scrollLeft+=rect.left+gesture.fx*rect.width-center.x;
     view.scrollTop+=rect.top+gesture.fy*rect.height-center.y;
+    gesture.lastPair=[a,b];
   }
   function startPinch(a,b){
-    const center=mid(a,b),rect=img.getBoundingClientRect();
+    const center=mid(a,b),rect=paper.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
-    gesture={type:'pinch',z:zoom,distance:dist(a,b),fx:(center.x-rect.left)/rect.width,fy:(center.y-rect.top)/rect.height};
+    gesture={type:'pinch',z:zoom,distance:Math.max(1,dist(a,b)),fx:(center.x-rect.left)/rect.width,fy:(center.y-rect.top)/rect.height,lastPair:[a,b]};
     lastTap=null;
   }
   function touchStart(e){
@@ -169,7 +169,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   function touchMove(e){
     stopOld(e);if(!gesture||busy)return;
     const p=touchPoints(e);
-    if(p.length>=2){e.preventDefault();if(gesture.type!=='pinch')startPinch(p[0],p[1]);pending={a:p[0],b:p[1]};if(!frame)frame=requestAnimationFrame(pinchFrame);return}
+    if(p.length>=2){e.preventDefault();if(gesture.type!=='pinch')startPinch(p[0],p[1]);applyPinch(p[0],p[1]);return}
     if(p.length!==1||gesture.type==='pinch')return;
     const pt=p[0],dx=pt.x-gesture.start.x,dy=pt.y-gesture.start.y;
     if(gesture.type==='undecided'&&Math.hypot(dx,dy)>9){
@@ -184,8 +184,13 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
   }
   function touchEnd(e){
     stopOld(e);if(!gesture)return;
-    if(frame){cancelAnimationFrame(frame);frame=0;pinchFrame()}
     const g=gesture, remaining=touchPoints(e);
+    if(g.type==='pinch'){
+      const ended=Array.from(e.changedTouches||[]).map(t=>({x:t.clientX,y:t.clientY}));
+      if(remaining.length===0&&ended.length===2)applyPinch(ended[0],ended[1]);
+      else if(remaining.length===1&&ended.length===1)applyPinch(remaining[0],ended[0]);
+      else if(g.lastPair)applyPinch(g.lastPair[0],g.lastPair[1]);
+    }
     if(remaining.length>=2){startPinch(remaining[0],remaining[1]);return}
     if(remaining.length===1){gesture={type:'pan',start:remaining[0],last:remaining[0],at:performance.now(),swipe:false,link:false};blockClickUntil=performance.now()+350;return}
     gesture=null;
@@ -204,7 +209,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
       }else lastTap={t:now,x:t.clientX,y:t.clientY};
     }else lastTap=null;
   }
-  function touchCancel(e){stopOld(e);gesture=null;lastTap=null;pending=null;if(frame)cancelAnimationFrame(frame);frame=0}
+  function touchCancel(e){stopOld(e);gesture=null;lastTap=null;}
   const opts={capture:true,passive:false};
   view.addEventListener('touchstart',touchStart,opts);
   view.addEventListener('touchmove',touchMove,opts);
