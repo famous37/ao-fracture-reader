@@ -74,9 +74,11 @@ jobs:
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium firefox webkit
+          failed=0
           for engine in chromium firefox webkit; do
-            python ui/test_ui.py /tmp/ao-import/ao-fracture-reader "$engine"
+            python ui/test_ui.py /tmp/ao-import/ao-fracture-reader "$engine" || failed=1
           done
+          exit "$failed"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
