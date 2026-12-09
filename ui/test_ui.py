@@ -133,19 +133,32 @@ try:
         assert page.locator("#viewport").evaluate("e=>e.scrollLeft")>=old
         expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50")
         page.locator("#fit").click()
+        page.wait_for_function("()=>Math.abs(zoom-1)<0.01",timeout=5000)
+        # Flush geometry after the toolbar reset before recording the baseline.
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
         before=page.locator("#sheet").bounding_box()["width"]
-        # Dispatch both taps in a single browser task to avoid automation transport delays.
-        page.locator("#pageSurface").evaluate("""el=>{
-            const pt={clientX:180,clientY:300};
+        # Both taps occur on the actual visible canvas, with a realistic interval.
+        trace=page.locator("#pageSurface").evaluate("""async el=>{
+            const r=el.getBoundingClientRect();
+            const pt={clientX:r.left+Math.min(100,r.width/2),clientY:r.top+Math.min(100,r.height/2)};
+            const trace=[];
             for(let i=0;i<2;i++){
                 for(const kind of ['touchstart','touchend']){
                     const e=new Event(kind,{bubbles:true,cancelable:true});
                     Object.defineProperties(e,{touches:{value:kind==='touchstart'?[pt]:[]},changedTouches:{value:[pt]}});
                     el.dispatchEvent(e);
+                    trace.push({kind,zoom,width:el.getBoundingClientRect().width,canceled:e.defaultPrevented});
                 }
+                if(i===0)await new Promise(r=>setTimeout(r,80));
             }
+            return trace;
         }""")
-        page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.4",arg=before,timeout=5000)
+        try:
+            page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.4",arg=before,timeout=5000)
+        except Exception:
+            print("DOUBLE TAP DIAGNOSTIC",trace,"before",before, page.evaluate("()=>({zoom,fitMode,width:document.querySelector('#sheet').getBoundingClientRect().width})"),flush=True)
+            raise
+        print(f"PASS {engine} double tap",flush=True)
         ctx.close()
         print(f"PASS {engine} gesture recognizer",flush=True)
         browser.close()
