@@ -43,12 +43,13 @@ try:
             page.locator("#page").fill("909");page.locator("#page").press("Enter")
             expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","909",timeout=120000)
             assert len(pdfs())==2,requests
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
             page.goto("http://127.0.0.1:8766/web/viewer.html?file=../book.pdf#page=50")
             page.wait_for_url("**/index.html?v=6.3.0#p=50",timeout=30000)
             try:
                 expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
             except Exception:
-                print("REDIRECT DIAGNOSTICS",engine,width,height,diagnostics,errors,page.locator("#status").text_content(),flush=True)
+                print("REDIRECT DIAGNOSTICS",engine,width,height,diagnostics,errors,page.locator("#status").text_content(),page.evaluate("""() => ({href:location.href,ready:document.readyState,hasNative:!!window.aoNative,show:typeof show==='function'?String(show).slice(0,300):null,scripts:[...document.scripts].map(s=>s.src),page:typeof n==='undefined'?null:n})"""),requests[-20:],flush=True)
                 raise
             assert not any(u.split("?")[0].endswith("/book.pdf") for u in requests),requests
             # Reload the exact page that failed in the full Firefox UI suite.

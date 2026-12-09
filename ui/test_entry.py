@@ -14,11 +14,12 @@ try:
             browser=getattr(pw,name).launch()
             ctx=browser.new_context(viewport={"width":390,"height":844},has_touch=True)
             page=ctx.new_page()
-            # Hold the destination response so the intermediate page can actually be inspected.
-            page.route("**/native/index.html?*",lambda route:route.fulfill(status=200,content_type="text/html",body="<html><body id='destination'>Reader</body></html>"))
-            page.set_content('<iframe title="AO" sandbox="allow-scripts allow-same-origin" src="http://127.0.0.1:8767/?v=entry#p=50" style="width:100%;height:700px"></iframe>')
+            # Serve a test host at the same origin; load the actual assembled reader.
+            page.route("**/entry-test-host",lambda route:route.fulfill(status=200,content_type="text/html",body='<iframe title="AO" sandbox="allow-scripts allow-same-origin" src="/?v=entry#p=50" style="width:100%;height:700px"></iframe>'))
+            page.goto("http://127.0.0.1:8767/entry-test-host")
             frame=page.frame_locator("iframe")
-            expect(frame.locator("#destination")).to_be_visible(timeout=30000)
+            expect(frame.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
+            expect(frame.locator("#viewport")).not_to_have_attribute("aria-busy","true")
             assert page.frames[-1].url.endswith("/native/index.html?v=6.3.0#p=50"),page.frames[-1].url
             ctx.close()
             ctx=browser.new_context(viewport={"width":390,"height":844},java_script_enabled=False)

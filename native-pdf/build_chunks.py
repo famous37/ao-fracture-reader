@@ -64,6 +64,16 @@ ui=ui.replace("  updateFitControl();\n};","  updateFitControl();\n  if(!view.has
 # Native errors are visible in diagnostics but preserve retry behavior.
 ui=ui.replace("}catch{if(t===seq){paper.hidden=true;stage.hidden=true;","}catch(error){console.error('Native PDF page',target,error);if(t===seq){paper.hidden=true;stage.hidden=true;")
 (out/"ui.js").write_text(ui)
+# Keep the classic core's globals, but execute core and enhancements in one
+# synchronous classic script. A cached manifest response must never start the
+# image-based core before the native show() implementation is installed.
+core=(out/"reader.js").read_text(encoding="utf-8")
+(out/"reader-native.js").write_text(core+"\n;\n"+ui,encoding="utf-8")
+html=(out/"index.html").read_text(encoding="utf-8")
+assert '<script src="reader.js" defer></script>' in html
+assert '<script src="ui.js?v=6.3.0" defer></script>' in html
+html=html.replace('<script src="reader.js" defer></script>','<script src="reader-native.js?v=6.3.1" defer></script>').replace('<script src="ui.js?v=6.3.0" defer></script>','')
+(out/"index.html").write_text(html,encoding="utf-8")
 # The full source PDF is not part of the website. Each chunk contains PDF objects,
 # fonts, vectors and embedded images, not rendered page screenshots. Original links
 # are supplied by the identical stable manifest, including cross-chunk destinations.
@@ -122,8 +132,8 @@ legacy=out/"web"
 legacy.mkdir(exist_ok=True)
 (legacy/"viewer.html").write_text("""<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>AO Reader</title></head>
-<body><p>Відкриваємо оновлений читач…</p><a href="../index.html?v=6.3.0">Відкрити книгу</a>
+<meta name="robots" content="noindex,nofollow"><title>AO Reader</title>
+<style>:root{color-scheme:light dark;background:#e9edf1}@media(prefers-color-scheme:dark){:root{background:#14191f}}</style>
 <script>
 const params=new URLSearchParams(location.hash.slice(1));
 const p=Number(params.get('page')||params.get('p'));
@@ -131,7 +141,7 @@ const dest=new URL('../index.html',location.href);
 dest.searchParams.set('v','6.3.0');
 if(Number.isInteger(p)&&p>=1&&p<=1062)dest.hash='p='+p;
 location.replace(dest.href);
-</script></body></html>""",encoding="utf-8")
+</script></head><body><noscript><a href="../index.html?v=6.3.0">Відкрити книгу</a></noscript></body></html>""",encoding="utf-8")
 assert not (out/"book.pdf").exists()
 (out/"robots.txt").write_text("User-agent: *\nDisallow: /\n",encoding="utf-8")
 print("Restricted PDF permissions verified for every chunk.",flush=True)
