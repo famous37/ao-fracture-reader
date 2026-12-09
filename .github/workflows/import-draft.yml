@@ -86,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pip install gdown pypdf
+          pip install gdown pymupdf
           mkdir -p /tmp/ao-native
           expected=55927a330dd0d424bbc9b5debe436e8bec1633e535708cc6c79d7ff44a8308e9
           release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
@@ -101,13 +101,14 @@ jobs:
           test "$(stat -c%s /tmp/ao-native/book.pdf)" -eq 305206198
           echo '55927a330dd0d424bbc9b5debe436e8bec1633e535708cc6c79d7ff44a8308e9  /tmp/ao-native/book.pdf' | sha256sum -c -
           curl --fail --location --retry 3 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-legacy-dist.zip' -o /tmp/ao-native/pdfjs.zip
-      - name: Verify original PDF and build native reader
-        run: python native-pdf/build.py /tmp/ao-native/book.pdf /tmp/ao-native/pdfjs.zip /tmp/ao-native/site
+      - name: Build lazy vector PDF chunks with the stable reader interface
+        run: python native-pdf/build_chunks.py /tmp/ao-native/book.pdf /tmp/ao-native/pdfjs.zip /tmp/ao-native/site /tmp/ao-import/ao-fracture-reader
       - name: Test native reader on Chromium Firefox and WebKit
         run: |
           failed=0
           for engine in chromium firefox webkit; do
-            python native-pdf/test.py /tmp/ao-native/site "$engine" || failed=1
+            python native-pdf/test_chunks.py /tmp/ao-native/site "$engine" || failed=1
+            python ui/test_ui.py /tmp/ao-native/site "$engine" || failed=1
           done
           exit "$failed"
       - name: Add native preview without replacing the stable reader
@@ -118,7 +119,8 @@ jobs:
           mv /tmp/ao-native/site "$root/native"
           test -f "$root/index.html"
           test -f "$root/native/index.html"
-          test -f "$root/native/book.pdf"
+          test -f "$root/native/chunks.json"
+          test ! -e "$root/native/book.pdf"
           size=$(du -sb "$root" | cut -f1)
           echo "Combined Pages deployment: $size bytes"
           test "$size" -lt 1000000000

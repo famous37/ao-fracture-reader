@@ -1,0 +1,98 @@
+"""Build the existing AO interface with on-demand, non-rasterized PDF chunks."""
+import hashlib,json,shutil,sys,zipfile,tempfile
+from pathlib import Path
+import pymupdf as fitz
+pdf,dist,out,stable=map(Path,sys.argv[1:5])
+with pdf.open("rb") as f:
+    assert hashlib.file_digest(f,"sha256").hexdigest()=="55927a330dd0d424bbc9b5debe436e8bec1633e535708cc6c79d7ff44a8308e9"
+source=fitz.open(pdf)
+assert len(source)==1062
+manifest=json.loads((stable/"manifest.json").read_text())
+assert len(manifest["pages"])==1062 and len(manifest["toc"])==1810
+# Keep the stable core, metadata, text index, links and all UI files. Exclude static page images.
+page_paths={str(Path(p["src"])) for p in manifest["pages"]}
+assert len(page_paths)==1062
+out.mkdir(parents=True,exist_ok=True)
+for p in stable.rglob("*"):
+    if not p.is_file():continue
+    rel=p.relative_to(stable)
+    if str(rel) in page_paths or p.suffix.lower() in {".webp",".jpg",".jpeg",".png"}:continue
+    dest=out/rel
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(p,dest)
+assert (out/"reader.js").is_file()
+assert (out/"manifest.json").is_file()
+here=Path(__file__).resolve().parent
+shutil.copy2(here/"chunk-engine.js",out/"chunk-engine.js")
+html=(out/"index.html").read_text()
+assert '<script src="reader.js" defer></script>' in html
+html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.1" defer></script><script src="reader.js" defer></script>')
+html=html.replace('style.css?v=5.1','style.css?v=6.1').replace('ui.js?v=5.1','ui.js?v=6.1')
+(out/"index.html").write_text(html)
+# Use the exact stable UI, altering just its page-surface implementation and page loading.
+ui=(out/"ui.js").read_text()
+def splice(s,start,end,new):
+    a=s.index(start);b=s.index(end,a)
+    return s[:a]+new+s[b:]
+ui=splice(ui,"  function clearSurface(){","  const editable=t=>",'''  // The canvas is rendered directly from the vector PDF page.
+  window.aoNative.attach(surface);
+  img.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E';
+  paper.classList.add('surface-ready');
+''')
+ui=splice(ui,"      const src=await load(target);","      centerPageStart();",'''      await window.aoNative.open(target);if(t!==seq)return;
+      paper.hidden=false;fit();
+      await window.aoNative.draw(target);if(t!==seq)return;
+      img.alt='Сторінка '+target;
+''')
+old="      links(target,t);trim(target);\n      for(const i of [target-1,target+1])if(i>=1&&i<=m.pages.length)load(i).catch(()=>{});"
+assert old in ui
+ui=ui.replace(old,"      links(target,t);")
+assert "  updateFitControl();\n};" in ui
+ui=ui.replace("  updateFitControl();\n};","  updateFitControl();\n  if(!view.hasAttribute('aria-busy'))window.aoNative.schedule(n);\n};",1)
+# Native errors are visible in diagnostics but preserve retry behavior.
+ui=ui.replace("}catch{if(t===seq){paper.hidden=true;stage.hidden=true;","}catch(error){console.error('Native PDF page',target,error);if(t===seq){paper.hidden=true;stage.hidden=true;")
+(out/"ui.js").write_text(ui)
+# The full source PDF is not part of the website. Each chunk contains PDF objects,
+# fonts, vectors and embedded images, not rendered page screenshots. Original links
+# are supplied by the identical stable manifest, including cross-chunk destinations.
+lib=out/"_pdfjs"
+with zipfile.ZipFile(dist) as z:z.extractall(lib)
+assert (lib/"build"/"pdf.mjs").is_file()
+assert (lib/"build"/"pdf.worker.mjs").is_file()
+assets={}
+for name,key in [("cmaps","cMapUrl"),("standard_fonts","standardFontDataUrl"),("wasm","wasmUrl"),("iccs","iccUrl")]:
+    match=next((p for p in lib.rglob(name) if p.is_dir()),None)
+    if match:assets[key]=str(match.relative_to(out))+"/"
+chunkdir=out/"chunks"
+chunkdir.mkdir(exist_ok=True)
+stable_size=sum(p.stat().st_size for p in stable.rglob("*") if p.is_file())
+limit=980_000_000-stable_size-sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
+# Prefer 8-page chunks; allow 12 or 16 only if duplicate font resources would exceed the hosting budget.
+for block in (8,12,16):
+    for p in chunkdir.glob("*.pdf"):p.unlink()
+    chunks=[]
+    for start in range(0,len(source),block):
+        end=min(start+block,len(source))
+        dest=chunkdir/f"{start+1:04d}.pdf"
+        sub=fitz.open()
+        sub.insert_pdf(source,from_page=start,to_page=end-1,links=False,annots=False)
+        sub.save(dest,garbage=4,deflate=True)
+        sub.close()
+        with fitz.open(dest) as verify:
+            assert len(verify)==end-start
+            for i in range(end-start):
+                assert abs(verify[i].rect.width-source[start+i].rect.width)<.1
+                assert abs(verify[i].rect.height-source[start+i].rect.height)<.1
+        chunks.append({"first":start+1,"last":end,"url":str(dest.relative_to(out)),"bytes":dest.stat().st_size})
+    total=sum(c["bytes"] for c in chunks)
+    print("PDF chunks",block,len(chunks),total,"budget",limit,flush=True)
+    if total<limit:break
+else:raise RuntimeError("Chunked PDF exceeds Pages budget; stable deployment retained")
+for i in (0,48,908,1061):
+    c=next(c for c in chunks if c["first"]<=i+1<=c["last"])
+    with fitz.open(out/c["url"]) as d:
+        assert d[i+1-c["first"]].get_text()==source[i].get_text(),f"Text mismatch on page {i+1}"
+assert chunks[-1]["last"]==1062
+(out/"chunks.json").write_text(json.dumps({"pages":1062,"chunks":chunks,"assets":assets},ensure_ascii=False))
+assert not (out/"book.pdf").exists()
+print("Native chunks verified. Max chunk bytes",max(c["bytes"] for c in chunks),"TOC",len(manifest["toc"]),flush=True)

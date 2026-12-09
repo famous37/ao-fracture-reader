@@ -1,0 +1,41 @@
+"""Verify lazy native PDF rendering, zoom fidelity, and preservation of the stable reader."""
+import sys,subprocess,time,urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+root=Path(sys.argv[1]).resolve()
+server=subprocess.Popen([sys.executable,"-m","http.server","8766","--bind","127.0.0.1","--directory",str(root)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    for _ in range(50):
+        try:urllib.request.urlopen("http://127.0.0.1:8766/",timeout=1).close();break
+        except OSError:time.sleep(.2)
+    else:raise RuntimeError("server unavailable")
+    with sync_playwright() as p:
+        engine=sys.argv[2]
+        browser=getattr(p,engine).launch()
+        for width,height in [(390,844),(1440,900)]:
+            ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<600,reduced_motion="reduce")
+            page=ctx.new_page();requests=[];errors=[]
+            page.on("request",lambda r:requests.append(r.url))
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto("http://127.0.0.1:8766/#p=49")
+            expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","49",timeout=120000)
+            expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 49",timeout=120000)
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+            pdfs=lambda:set(u for u in requests if u.split("?")[0].endswith(".pdf"))
+            assert len(pdfs())==1 and all("/chunks/" in u for u in pdfs()),requests
+            assert not any(u.split("?")[0].endswith((".webp",".jpg",".jpeg",".png")) for u in requests),requests
+            assert page.evaluate("m.pages.length===1062&&m.toc.length===1810")
+            initial=page.locator("#pageSurface").evaluate("e=>e.width")
+            if not page.locator("#plus").is_visible():
+                page.locator("#viewSettingsOpen").click();page.locator("#plus").click();page.locator("#viewSettingsClose").click()
+            else:page.locator("#plus").click()
+            page.wait_for_function("w=>document.querySelector('#pageSurface').width>w*1.1",arg=initial,timeout=30000)
+            page.locator("#page").fill("909");page.locator("#page").press("Enter")
+            expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","909",timeout=120000)
+            assert len(pdfs())==2,requests
+            assert not errors,errors
+            print(f"PASS {engine} {width}x{height}: lazy chunks, stable TOC and native zoom",flush=True)
+            ctx.close()
+        browser.close()
+finally:
+    server.terminate();server.wait(timeout=10)
