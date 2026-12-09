@@ -2,8 +2,31 @@
 // Enhancement layer; reader.js retains all manifest, links, search and storage behavior.
 const uiProgress=$('progress'),hint=$('pageHint');let jumps=[],scrubbing=false;
 const coreControls=controls;controls=function(){coreControls();$('quickSearch').disabled=!m;uiProgress.disabled=!m;if(!m)return;uiProgress.max=m.pages.length;if(!scrubbing)uiProgress.value=n;uiProgress.setAttribute('aria-valuetext','Сторінка '+n+' із '+m.pages.length);$('backJump').disabled=!jumps.length};
-fit=function(){if(!m)return;const p=m.pages[n-1],c=getComputedStyle(view),w=Math.max(80,view.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)),h=Math.max(80,view.clientHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom));const base=fitMode==='height'?Math.min(w,h*p.width/p.height):Math.min(w,p.width);img.style.width=Math.round(base*zoom)+'px';img.style.aspectRatio=p.width+' / '+p.height};
-function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){if(!m||paper.hidden)return;const before=img.getBoundingClientRect(),v=view.getBoundingClientRect();if(!before.width||!before.height)return;const fx=(v.left+x-before.left)/before.width,fy=(v.top+y-before.top)/before.height;zoom=Math.max(.75,Math.min(5,value));fit();const after=img.getBoundingClientRect();view.scrollLeft+=after.left+fx*after.width-v.left-x;view.scrollTop+=after.top+fy*after.height-v.top-y}
+fit=function(){
+  if(!m)return;
+  const p=m.pages[n-1],c=getComputedStyle(view);
+  const w=Math.max(80,view.clientWidth-(parseFloat(c.paddingLeft)||0)-(parseFloat(c.paddingRight)||0));
+  const h=Math.max(80,view.clientHeight-(parseFloat(c.paddingTop)||0)-(parseFloat(c.paddingBottom)||0));
+  const pw=Number(p.width)||img.naturalWidth,ph=Number(p.height)||img.naturalHeight;
+  if(!(pw>0&&ph>0))return;
+  const base=fitMode==='height'?Math.min(w,h*pw/ph):Math.min(w,pw);
+  const width=Math.max(1,Math.round(base*zoom)),height=Math.max(1,Math.round(width*ph/pw));
+  // Explicit block and image dimensions avoid replaced-element intrinsic sizing differences.
+  paper.style.width=width+'px';paper.style.height=height+'px';
+  img.style.width=width+'px';img.style.height=height+'px';
+  img.style.minWidth=width+'px';img.style.maxWidth='none';img.style.aspectRatio='auto';
+};
+function zoomAt(value,x=view.clientWidth/2,y=view.clientHeight/2){
+  if(!m||paper.hidden||!Number.isFinite(value))return;
+  const before=paper.getBoundingClientRect(),v=view.getBoundingClientRect();
+  const fx=before.width?(v.left+x-before.left)/before.width:.5;
+  const fy=before.height?(v.top+y-before.top)/before.height:.5;
+  zoom=Math.max(.75,Math.min(5,value));
+  fit();
+  const after=paper.getBoundingClientRect();
+  view.scrollLeft+=after.left+fx*after.width-v.left-x;
+  view.scrollTop+=after.top+fy*after.height-v.top-y;
+}
 $('plus').onclick=()=>zoomAt(zoom*1.25);$('minus').onclick=()=>zoomAt(zoom/1.25);
 $('fit').onclick=()=>{zoom=1;fitMode=fitMode==='width'?'height':'width';fit();view.scrollTo(0,0);$('fit').title=fitMode==='width'?'Вписати за висотою':'Вписати за шириною';$('fit').setAttribute('aria-pressed',String(fitMode==='height'))};
 $('quickSearch').onclick=()=>{panel.showModal();setTab('search');$('search').focus()};
@@ -82,8 +105,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
 {
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let busy=false, lastVisible=0, animation=null;
-  const oldShow=show;
-  show=async function(p){
+    show=async function(p){
     if(!m||!Number.isFinite(Number(p)))return;
     const target=Math.max(1,Math.min(m.pages.length,Math.trunc(Number(p))));
     if(target===lastVisible&&!busy&&!paper.hidden){n=target;controls();return}
@@ -102,7 +124,7 @@ controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
       img.src=src;
       if(typeof img.decode==='function'){try{await img.decode()}catch{if(!img.complete||!img.naturalWidth)throw Error('decode')}}
       if(t!==seq)return;
-      img.alt='Сторінка '+target;fit();paper.hidden=false;
+      paper.hidden=false;fit();img.alt='Сторінка '+target;
       view.scrollTo(0,0);status.hidden=true;lastVisible=target;
       if(animation){animation.cancel();animation=null}
       if(!motion.matches&&typeof paper.animate==='function'){
