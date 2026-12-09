@@ -1,0 +1,41 @@
+name: Native PDF reader preview
+on:
+  push:
+    branches: [native-pdf-preview]
+    paths:
+      - 'native-pdf/**'
+      - '.github/workflows/native-pdf-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/native-pdf-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve exact source PDF and official PDF.js release
+        run: |
+          set -euo pipefail
+          pip install gdown pypdf
+          mkdir -p /tmp/ao-native
+          gdown 'https://drive.google.com/uc?id=11Rp9LY1aVTPcLw05S1XzhptrVVyFlni2' -O /tmp/ao-native/book.pdf
+          echo '55927a330dd0d424bbc9b5debe436e8bec1633e535708cc6c79d7ff44a8308e9  /tmp/ao-native/book.pdf' | sha256sum -c -
+          curl --fail --location --retry 3 'https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-legacy-dist.zip' -o /tmp/ao-native/pdfjs.zip
+      - name: Verify original PDF and build native reader
+        run: python native-pdf/build.py /tmp/ao-native/book.pdf /tmp/ao-native/pdfjs.zip /tmp/ao-native/site
+      - name: Test native reader on Chromium Firefox and WebKit
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium firefox webkit
+          failed=0
+          for engine in chromium firefox webkit; do
+            python native-pdf/test.py /tmp/ao-native/site "$engine" || failed=1
+          done
+          exit "$failed"
+      - name: Preview validated (no public deployment)
+        run: echo 'Native PDF preview verified. Existing GitHub Pages site is unchanged.'
