@@ -1,0 +1,65 @@
+name: Import reader from draft release
+on:
+  workflow_dispatch:
+    inputs:
+      rights_confirmed:
+        description: 'I have permission to publish the book online'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: inputs.rights_confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Retrieve verified draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ao-import
+          cd /tmp/ao-import
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == true and .tag_name == "reader-import-69") | .id' > ids
+          test "$(wc -l < ids)" -eq 1
+          rid=$(cat ids)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$rid/assets" --jq '.[] | [.name,.id] | @tsv' > assets
+          for n in 001 002 003 004; do
+            name="AO_Reader_2026_12_09.zip.$n"
+            id=$(awk -F '\t' -v name="$name" '$1==name {print $2}' assets)
+            test -n "$id"
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > "$name"
+          done
+          cat AO_Reader_2026_12_09.zip.{001,002,003,004} > reader.zip
+          echo '80c1e0acb534da9c6c337df3505dd7693059f6494a1b4ea2a2260b3c1e53dedb  reader.zip' | sha256sum -c -
+          unzip -q reader.zip
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('ao-fracture-reader')
+          m=json.loads((root/'manifest.json').read_text())
+          assert len(m['pages'])==1062
+          assert len(m['toc'])==1810
+          assert all((root/p['src']).is_file() for p in m['pages'])
+          assert not any(root.rglob('*.pdf'))
+          for f in ('index.html','reader.js','style.css','.nojekyll'):
+              assert (root/f).is_file()
+          PY
+          rm -f ao-fracture-reader/README.md
+          test "$(du -sb ao-fracture-reader | cut -f1)" -lt 1000000000
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/ao-import/ao-fracture-reader
+      - id: deployment
+        uses: actions/deploy-pages@v4
