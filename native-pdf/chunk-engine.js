@@ -14,22 +14,51 @@ function cancelRender(){
   clearTimeout(timer);++renderToken;
   if(task){task.cancel();task=null;}
 }
+async function dispose(entry){
+  if(!entry)return;
+  try{await entry.loading?.destroy();}catch{}
+}
 async function getDoc(c,index){
   let entry=docs.get(c.url);
   if(!entry){
-    const pdf=await engine();
-    entry=docs.get(c.url);
-    if(!entry){
-      const options={url:new URL(c.url,root).href,disableRange:true,disableStream:true,disableAutoFetch:true,cMapPacked:true,isEvalSupported:false};
-      for(const [key,path] of Object.entries(index.assets||{}))options[key]=new URL(path,root).href;
-      const loading=pdf.getDocument(options);
-      entry={loading,promise:loading.promise};
-      docs.set(c.url,entry);
-      entry.promise.catch(()=>{if(docs.get(c.url)===entry)docs.delete(c.url)});
-    }
+    entry={loading:null,promise:null};
+    docs.set(c.url,entry);
+    entry.promise=(async()=>{
+      const pdf=await engine();
+      let failure;
+      for(let attempt=0;attempt<2;attempt++){
+        try{
+          // Read only this small block as verified bytes. Avoid the interaction
+          // between PDF.js streaming and browser HTTP cache on repeat visits.
+          const response=await fetch(new URL(c.url,root),{cache:attempt?'reload':'default'});
+          if(!response.ok)throw Error('PDF block HTTP '+response.status);
+          const bytes=new Uint8Array(await response.arrayBuffer());
+          if(bytes.length!==c.bytes||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('Incomplete PDF block '+c.url+' ('+bytes.length+' bytes)');
+          const options={data:bytes,cMapPacked:true,isEvalSupported:false};
+          for(const [key,path] of Object.entries(index.assets||{}))options[key]=new URL(path,root).href;
+          entry.loading=pdf.getDocument(options);
+          return await entry.loading.promise;
+        }catch(error){
+          failure=error;
+          console.warn('PDF block attempt '+(attempt+1),c.url,error);
+          await dispose(entry);entry.loading=null;
+        }
+      }
+      throw failure;
+    })();
+    entry.promise.catch(()=>{if(docs.get(c.url)===entry)docs.delete(c.url)});
   }
   docs.delete(c.url);docs.set(c.url,entry);
   return entry.promise;
+}
+async function invalidate(n){
+  cancelRender();
+  const index=await config();
+  const c=index.chunks.find(x=>n>=x.first&&n<=x.last);
+  if(!c)return;
+  const entry=docs.get(c.url);docs.delete(c.url);
+  if(active?.url===c.url){active=null;lastKey='';}
+  await dispose(entry);
 }
 async function open(n){
   const id=++openToken;
@@ -44,7 +73,7 @@ async function open(n){
   // At most the current and most recently visited chunk remain in memory.
   for(const [url,entry] of [...docs]){
     if(docs.size<=2)break;
-    if(url!==c.url){docs.delete(url);entry.loading.destroy().catch(()=>{});}
+    if(url!==c.url){docs.delete(url);dispose(entry);}
   }
 }
 async function draw(n){
@@ -64,7 +93,7 @@ async function draw(n){
   if(!ctx)throw Error('Canvas unavailable');
   const render=page.render({canvasContext:ctx,canvas:temp,viewport,background:'rgb(255,255,255)'});
   task=render;
-  try{await render.promise;}catch(e){if(id!==renderToken||e.name==='RenderingCancelledException')return;throw e;}
+  try{await render.promise;}catch(e){if(id!==renderToken)return;throw e;}
   finally{if(task===render)task=null;}
   if(id!==renderToken||!active||active.n!==n)return;
   surface.width=temp.width;surface.height=temp.height;
@@ -79,5 +108,5 @@ function schedule(n){
   clearTimeout(timer);
   timer=setTimeout(()=>draw(n).catch(e=>console.error('PDF zoom render',e)),140);
 }
-window.aoNative={attach:c=>{surface=c},open,draw,schedule};
+window.aoNative={attach:c=>{surface=c},open,draw,schedule,invalidate};
 })();

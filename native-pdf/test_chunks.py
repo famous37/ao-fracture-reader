@@ -14,9 +14,11 @@ try:
         browser=getattr(p,engine).launch()
         for width,height in [(390,844),(1440,900)]:
             ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<600,reduced_motion="reduce")
-            page=ctx.new_page();requests=[];errors=[]
+            page=ctx.new_page();requests=[];errors=[];diagnostics=[]
             page.on("request",lambda r:requests.append(r.url))
             page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("console",lambda msg:diagnostics.append(msg.type+": "+msg.text) if msg.type in ("warning","error") else None)
+            page.on("requestfailed",lambda req:diagnostics.append("REQUEST FAILED "+req.url+" "+str(req.failure)))
             page.goto("http://127.0.0.1:8766/#p=49")
             expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","49",timeout=120000)
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 49",timeout=120000)
@@ -35,7 +37,11 @@ try:
             assert len(pdfs())==2,requests
             page.goto("http://127.0.0.1:8766/web/viewer.html?file=../book.pdf#page=50")
             page.wait_for_url("**/index.html?v=6.1#p=50",timeout=30000)
-            expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
+            try:
+                expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
+            except Exception:
+                print("REDIRECT DIAGNOSTICS",engine,width,height,diagnostics,errors,page.locator("#status").text_content(),flush=True)
+                raise
             assert not any(u.split("?")[0].endswith("/book.pdf") for u in requests),requests
             assert not errors,errors
             print(f"PASS {engine} {width}x{height}: lazy chunks, stable TOC and native zoom",flush=True)

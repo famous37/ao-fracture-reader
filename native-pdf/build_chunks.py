@@ -26,7 +26,7 @@ here=Path(__file__).resolve().parent
 shutil.copy2(here/"chunk-engine.js",out/"chunk-engine.js")
 html=(out/"index.html").read_text()
 assert '<script src="reader.js" defer></script>' in html
-html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.1" defer></script><script src="reader.js" defer></script>')
+html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.2.1" defer></script><script src="reader.js" defer></script>')
 html=html.replace('style.css?v=5.2','style.css?v=6.2').replace('ui.js?v=5.2','ui.js?v=6.2')
 (out/"index.html").write_text(html)
 # Use the exact stable UI, altering just its page-surface implementation and page loading.
@@ -39,9 +39,21 @@ ui=splice(ui,"  function clearSurface(){","  const editable=t=>",'''  // The can
   img.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E';
   paper.classList.add('surface-ready');
 ''')
-ui=splice(ui,"      const src=await load(target);","      centerPageStart();",'''      await window.aoNative.open(target);if(t!==seq)return;
-      paper.hidden=false;fit();
-      await window.aoNative.draw(target);if(t!==seq)return;
+ui=splice(ui,"      const src=await load(target);","      centerPageStart();",'''      // Retry the requested page once after clearing a failed PDF document.
+      for(let attempt=0;;attempt++){
+        try{
+          await window.aoNative.open(target);if(t!==seq)return;
+          paper.hidden=false;fit();
+          await window.aoNative.draw(target);if(t!==seq)return;
+          if(document.querySelector('#pageSurface').dataset.pdfPage!==String(target))throw Error('PDF render not committed');
+          break;
+        }catch(error){
+          if(t!==seq)return;
+          if(attempt)throw error;
+          console.warn('Retry native PDF page',target,error);
+          await window.aoNative.invalidate(target);if(t!==seq)return;
+        }
+      }
       img.alt='Сторінка '+target;
 ''')
 old="      links(target,t);trim(target);\n      for(const i of [target-1,target+1])if(i>=1&&i<=m.pages.length)load(i).catch(()=>{});"
