@@ -27,6 +27,14 @@ try:
             assert len(pdfs())==1 and all("/chunks/" in u for u in pdfs()),requests
             assert not any(u.split("?")[0].endswith((".webp",".jpg",".jpeg",".png")) for u in requests),requests
             assert page.evaluate("m.pages.length===1062&&m.toc.length===1810")
+            # Browser UI copy/save/print deterrents do not interfere with navigation.
+            for key in ("s","p","c","x","a"):
+                assert page.evaluate("""k=>!document.querySelector('#pageSurface').dispatchEvent(new KeyboardEvent('keydown',{key:k,ctrlKey:true,bubbles:true,cancelable:true}))""",key)
+            page.emulate_media(media="print")
+            expect(page.locator("#book")).to_be_hidden()
+            page.emulate_media(media="screen")
+            expect(page.locator("#book")).to_be_visible()
+            assert not page.locator('a[download],#downloadButton,#printButton').count()
             initial=page.locator("#pageSurface").evaluate("e=>e.width")
             if not page.locator("#plus").is_visible():
                 page.locator("#viewSettingsOpen").click();page.locator("#plus").click();page.locator("#viewSettingsClose").click()
@@ -36,7 +44,7 @@ try:
             expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","909",timeout=120000)
             assert len(pdfs())==2,requests
             page.goto("http://127.0.0.1:8766/web/viewer.html?file=../book.pdf#page=50")
-            page.wait_for_url("**/index.html?v=6.1#p=50",timeout=30000)
+            page.wait_for_url("**/index.html?v=6.3.0#p=50",timeout=30000)
             try:
                 expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
             except Exception:

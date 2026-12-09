@@ -111,7 +111,7 @@ jobs:
             python ui/test_ui.py /tmp/ao-native/site "$engine" || failed=1
           done
           exit "$failed"
-      - name: Add native preview without replacing the stable reader
+      - name: Assemble official native reader and retain classic fallback
         run: |
           set -euo pipefail
           root=/tmp/ao-import/ao-fracture-reader
@@ -121,9 +121,34 @@ jobs:
           test -f "$root/native/index.html"
           test -f "$root/native/chunks.json"
           test ! -e "$root/native/book.pdf"
+          mv "$root/index.html" "$root/classic.html"
+          cat > "$root/index.html" <<'HTML'
+          <!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Принципи лікування переломів AO</title></head>
+          <body><a href="native/index.html?v=6.3.0">Відкрити книгу</a> · <a href="classic.html">Резервний читач</a><script>
+          const dest=new URL('native/index.html',location.href);dest.searchParams.set('v','6.3.0');dest.hash=location.hash;location.replace(dest.href);
+          </script></body></html>
+          HTML
+          printf 'User-agent: *\nDisallow: /ao-fracture-reader/\n' > "$root/robots.txt"
+          test -f "$root/classic.html"
           size=$(du -sb "$root" | cut -f1)
           echo "Combined Pages deployment: $size bytes"
           test "$size" -lt 1000000000
+      - name: Preserve verified source in the existing unpublished import draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
+          test "$(jq -r '.draft' <<<"$release")" = true
+          existing=$(jq -r '.assets[] | select(.name=="AO_UA_Original.pdf" and .size==305206198) | .id' <<<"$release")
+          if [ -z "$existing" ]; then
+            upload=$(jq -r '.upload_url' <<<"$release" | cut -d'{' -f1)
+            curl --fail --silent --show-error --request POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/pdf' \
+              --data-binary @/tmp/ao-native/book.pdf "$upload?name=AO_UA_Original.pdf" > /tmp/ao-native/backup.json
+            jq -e '.size==305206198 and .state=="uploaded"' /tmp/ao-native/backup.json
+          fi
+          echo "Verified source retained in unpublished import draft."
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         id: pages_artifact
@@ -156,3 +181,11 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish official reader software release after successful Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view v6.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v6.3.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AO Reader 6.3.0 — Native PDF" --notes "Official stable release of the independent reader software. Native PDF rendering in 133 small blocks, hierarchical contents, responsive navigation, display controls and standard copy/print permission restrictions. The source book is not attached to this release. Static hosting cannot provide DRM. Reader: https://famous37.github.io/ao-fracture-reader/ . Classic fallback: https://famous37.github.io/ao-fracture-reader/classic.html ."
+          fi

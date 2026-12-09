@@ -36,7 +36,7 @@ async function getDoc(c,index){
           if(bytes.length!==c.bytes||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('Incomplete PDF block '+c.url+' ('+bytes.length+' bytes)');
           // Keep parsing in the PDF worker, but use the mature main-thread canvas
           // renderer. Avoid separate renderer-worker lifetime races on reload.
-          const options={data:bytes,cMapPacked:true,isEvalSupported:false,
+          const options={data:bytes,password:'',cMapPacked:true,isEvalSupported:false,
             disableWorkerRendering:true,isOffscreenCanvasSupported:false,
             isImageDecoderSupported:false,useWorkerFetch:false,enableHWA:false};
           if(attempt)options.useWasm=false;

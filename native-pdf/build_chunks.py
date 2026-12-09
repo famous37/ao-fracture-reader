@@ -1,5 +1,5 @@
 """Build the existing AO interface with on-demand, non-rasterized PDF chunks."""
-import hashlib,json,shutil,sys,zipfile,tempfile
+import hashlib,json,shutil,sys,zipfile,tempfile,secrets
 from pathlib import Path
 import pymupdf as fitz
 pdf,dist,out,stable=map(Path,sys.argv[1:5])
@@ -26,8 +26,8 @@ here=Path(__file__).resolve().parent
 shutil.copy2(here/"chunk-engine.js",out/"chunk-engine.js")
 html=(out/"index.html").read_text()
 assert '<script src="reader.js" defer></script>' in html
-html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.2.2" defer></script><script src="reader.js" defer></script>')
-html=html.replace('style.css?v=5.2','style.css?v=6.2').replace('ui.js?v=5.2','ui.js?v=6.2')
+html=html.replace('<script src="reader.js" defer></script>','<script src="chunk-engine.js?v=6.3.0" defer></script><script src="reader.js" defer></script>')
+html=html.replace('style.css?v=5.2','style.css?v=6.3.0').replace('ui.js?v=5.2','ui.js?v=6.3.0')
 (out/"index.html").write_text(html)
 # Use the exact stable UI, altering just its page-surface implementation and page loading.
 ui=(out/"ui.js").read_text()
@@ -71,6 +71,9 @@ lib=out/"_pdfjs"
 with zipfile.ZipFile(dist) as z:z.extractall(lib)
 assert (lib/"build"/"pdf.mjs").is_file()
 assert (lib/"build"/"pdf.worker.mjs").is_file()
+# Do not ship the generic PDF.js viewer or its download/print interface.
+for candidate in (lib/"web").glob("viewer.*"):
+    if candidate.is_file():candidate.unlink()
 assets={}
 for name,key in [("cmaps","cMapUrl"),("standard_fonts","standardFontDataUrl"),("wasm","wasmUrl"),("iccs","iccUrl")]:
     match=next((p for p in lib.rglob(name) if p.is_dir()),None)
@@ -88,10 +91,18 @@ for block in (8,12,16):
         dest=chunkdir/f"{start+1:04d}.pdf"
         sub=fitz.open()
         sub.insert_pdf(source,from_page=start,to_page=end-1,links=False,annots=False)
-        sub.save(dest,garbage=4,deflate=True)
+        # Standard PDF permissions are a deterrent in conforming viewers, not DRM.
+        # An empty user password permits reading without a prompt.
+        sample=sub[0].get_pixmap(matrix=fitz.Matrix(.5,.5),annots=False).samples if start in (0,48,904) else None
+        sub.save(dest,garbage=4,deflate=True,encryption=fitz.PDF_ENCRYPT_AES_256,
+                 owner_pw=secrets.token_hex(16),user_pw="",permissions=fitz.PDF_PERM_ACCESSIBILITY)
         sub.close()
         with fitz.open(dest) as verify:
-            assert len(verify)==end-start
+            assert len(verify)==end-start and not verify.needs_pass
+            forbidden=fitz.PDF_PERM_PRINT|fitz.PDF_PERM_PRINT_HQ|fitz.PDF_PERM_COPY|fitz.PDF_PERM_MODIFY|fitz.PDF_PERM_ANNOTATE|fitz.PDF_PERM_FORM|fitz.PDF_PERM_ASSEMBLE
+            assert not (verify.permissions & forbidden),f"PDF permissions incorrect: {dest}"
+            if sample is not None:
+                assert verify[0].get_pixmap(matrix=fitz.Matrix(.5,.5),annots=False).samples==sample,"PDF encryption altered visual rendering"
             for i in range(end-start):
                 assert abs(verify[i].rect.width-source[start+i].rect.width)<.1
                 assert abs(verify[i].rect.height-source[start+i].rect.height)<.1
@@ -112,14 +123,16 @@ legacy.mkdir(exist_ok=True)
 (legacy/"viewer.html").write_text("""<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>AO Reader</title></head>
-<body><p>Відкриваємо оновлений читач…</p><a href="../index.html?v=6.1">Відкрити книгу</a>
+<body><p>Відкриваємо оновлений читач…</p><a href="../index.html?v=6.3.0">Відкрити книгу</a>
 <script>
 const params=new URLSearchParams(location.hash.slice(1));
 const p=Number(params.get('page')||params.get('p'));
 const dest=new URL('../index.html',location.href);
-dest.searchParams.set('v','6.1');
+dest.searchParams.set('v','6.3.0');
 if(Number.isInteger(p)&&p>=1&&p<=1062)dest.hash='p='+p;
 location.replace(dest.href);
 </script></body></html>""",encoding="utf-8")
 assert not (out/"book.pdf").exists()
+(out/"robots.txt").write_text("User-agent: *\nDisallow: /\n",encoding="utf-8")
+print("Restricted PDF permissions verified for every chunk.",flush=True)
 print("Native chunks verified. Max chunk bytes",max(c["bytes"] for c in chunks),"TOC",len(manifest["toc"]),flush=True)
