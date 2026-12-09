@@ -113,7 +113,18 @@ try:
         touch("touchstart",[[130,300],[220,300]])
         touch("touchmove",[[75,300],[275,300]])
         touch("touchend",[],[[75,300],[275,300]])
-        assert page.locator("#sheet").bounding_box()["width"]>before*1.4
+        try:
+            page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.4",arg=before,timeout=5000)
+        except Exception:
+            print("PINCH DIAGNOSTIC",page.evaluate("""() => ({
+                zoom:typeof zoom==='undefined'?null:zoom,
+                fitMode:typeof fitMode==='undefined'?null:fitMode,
+                width:document.querySelector('#sheet').getBoundingClientRect().width,
+                paper:document.querySelector('#paper').getBoundingClientRect().width,
+                busy:document.querySelector('#viewport').getAttribute('aria-busy')
+            })"""),"before",before,flush=True)
+            raise
+        print(f"PASS {engine} pinch",flush=True)
         # A pan must move the enlarged page, not turn it.
         old=page.locator("#viewport").evaluate("e=>e.scrollLeft")
         touch("touchstart",[[270,320]])
@@ -123,10 +134,18 @@ try:
         expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50")
         page.locator("#fit").click()
         before=page.locator("#sheet").bounding_box()["width"]
-        for _ in range(2):
-            touch("touchstart",[[180,300]])
-            touch("touchend",[],[[180,300]])
-        assert page.locator("#sheet").bounding_box()["width"]>before*1.4
+        # Dispatch both taps in a single browser task to avoid automation transport delays.
+        page.locator("#pageSurface").evaluate("""el=>{
+            const pt={clientX:180,clientY:300};
+            for(let i=0;i<2;i++){
+                for(const kind of ['touchstart','touchend']){
+                    const e=new Event(kind,{bubbles:true,cancelable:true});
+                    Object.defineProperties(e,{touches:{value:kind==='touchstart'?[pt]:[]},changedTouches:{value:[pt]}});
+                    el.dispatchEvent(e);
+                }
+            }
+        }""")
+        page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.4",arg=before,timeout=5000)
         ctx.close()
         print(f"PASS {engine} gesture recognizer",flush=True)
         browser.close()
