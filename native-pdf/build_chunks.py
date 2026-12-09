@@ -94,5 +94,20 @@ for i in (0,48,908,1061):
         assert d[i+1-c["first"]].get_text()==source[i].get_text(),f"Text mismatch on page {i+1}"
 assert chunks[-1]["last"]==1062
 (out/"chunks.json").write_text(json.dumps({"pages":1062,"chunks":chunks,"assets":assets},ensure_ascii=False))
+# Compatibility for bookmarks and cached redirects from the old generic PDF.js viewer.
+legacy=out/"web"
+legacy.mkdir(exist_ok=True)
+(legacy/"viewer.html").write_text("""<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>AO Reader</title></head>
+<body><p>Відкриваємо оновлений читач…</p><a href="../index.html?v=6.1">Відкрити книгу</a>
+<script>
+const params=new URLSearchParams(location.hash.slice(1));
+const p=Number(params.get('page')||params.get('p'));
+const dest=new URL('../index.html',location.href);
+dest.searchParams.set('v','6.1');
+if(Number.isInteger(p)&&p>=1&&p<=1062)dest.hash='p='+p;
+location.replace(dest.href);
+</script></body></html>""",encoding="utf-8")
 assert not (out/"book.pdf").exists()
 print("Native chunks verified. Max chunk bytes",max(c["bytes"] for c in chunks),"TOC",len(manifest["toc"]),flush=True)

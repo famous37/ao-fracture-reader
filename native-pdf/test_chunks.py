@@ -33,6 +33,10 @@ try:
             page.locator("#page").fill("909");page.locator("#page").press("Enter")
             expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","909",timeout=120000)
             assert len(pdfs())==2,requests
+            page.goto("http://127.0.0.1:8766/web/viewer.html?file=../book.pdf#page=50")
+            page.wait_for_url("**/index.html?v=6.1#p=50",timeout=30000)
+            expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","50",timeout=120000)
+            assert not any(u.split("?")[0].endswith("/book.pdf") for u in requests),requests
             assert not errors,errors
             print(f"PASS {engine} {width}x{height}: lazy chunks, stable TOC and native zoom",flush=True)
             ctx.close()
