@@ -39,6 +39,22 @@ try:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert page.evaluate("document.querySelector('.toolbar').scrollWidth <= document.querySelector('.toolbar').clientWidth")
             assert page.locator("#prev").bounding_box()["y"]==page.locator("#next").bounding_box()["y"]
+            for control in ("#prev","#next","#minus","#fit","#plus","#mark","#toc","#quickSearch","#full"):
+                box=page.locator(control).bounding_box()
+                assert box["width"]>=43 and box["height"]>=43, (control,box,width,height)
+            if width>=900:
+                page.locator("#viewport").focus()
+                before=page.locator("#sheet").bounding_box()["width"]
+                page.keyboard.press("+")
+                page.wait_for_function("w=>document.querySelector('#sheet').getBoundingClientRect().width>w*1.10",arg=before)
+                page.keyboard.press("0")
+                page.wait_for_function("()=>Math.abs(zoom-1)<0.01")
+                page.keyboard.press("PageDown")
+                expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
+                page.keyboard.press("PageUp")
+                expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 49",timeout=30000)
+                expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+
             page.locator("#next").click()
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 50",timeout=30000)
             expect(page.locator("#paper")).to_be_visible()
