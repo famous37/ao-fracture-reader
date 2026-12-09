@@ -30,11 +30,16 @@ async function getDoc(c,index){
         try{
           // Read only this small block as verified bytes. Avoid the interaction
           // between PDF.js streaming and browser HTTP cache on repeat visits.
-          const response=await fetch(new URL(c.url,root),{cache:attempt?'reload':'default'});
+          const response=await fetch(new URL(c.url,root),{cache:attempt?'reload':'no-cache'});
           if(!response.ok)throw Error('PDF block HTTP '+response.status);
           const bytes=new Uint8Array(await response.arrayBuffer());
           if(bytes.length!==c.bytes||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('Incomplete PDF block '+c.url+' ('+bytes.length+' bytes)');
-          const options={data:bytes,cMapPacked:true,isEvalSupported:false};
+          // Keep parsing in the PDF worker, but use the mature main-thread canvas
+          // renderer. Avoid separate renderer-worker lifetime races on reload.
+          const options={data:bytes,cMapPacked:true,isEvalSupported:false,
+            disableWorkerRendering:true,isOffscreenCanvasSupported:false,
+            isImageDecoderSupported:false,useWorkerFetch:false,enableHWA:false};
+          if(attempt)options.useWasm=false;
           for(const [key,path] of Object.entries(index.assets||{}))options[key]=new URL(path,root).href;
           entry.loading=pdf.getDocument(options);
           return await entry.loading.promise;
@@ -106,7 +111,7 @@ async function draw(n){
 function schedule(n){
   if(!active||active.n!==n)return;
   clearTimeout(timer);
-  timer=setTimeout(()=>draw(n).catch(e=>console.error('PDF zoom render',e)),140);
+  timer=setTimeout(()=>{if(!document.getElementById('viewport')?.hasAttribute('aria-busy'))draw(n).catch(e=>console.error('PDF zoom render',e));},140);
 }
 window.aoNative={attach:c=>{surface=c},open,draw,schedule,invalidate};
 })();

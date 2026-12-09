@@ -43,6 +43,21 @@ try:
                 print("REDIRECT DIAGNOSTICS",engine,width,height,diagnostics,errors,page.locator("#status").text_content(),flush=True)
                 raise
             assert not any(u.split("?")[0].endswith("/book.pdf") for u in requests),requests
+            # Reload the exact page that failed in the full Firefox UI suite.
+            page.locator("#page").fill("3")
+            page.locator("#page").press("Enter")
+            expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","3",timeout=30000)
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+            for attempt in range(3 if engine=="firefox" else 1):
+                page.reload()
+                try:
+                    expect(page.locator("#pageSurface")).to_have_attribute("data-pdf-page","3",timeout=30000)
+                    expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
+                    expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
+                except Exception:
+                    print("RELOAD DIAGNOSTICS",engine,width,height,attempt,diagnostics,errors,page.locator("#status").text_content(),flush=True)
+                    raise
+            print(f"PASS {engine} {width}x{height}: repeated reload of PDF page 3",flush=True)
             assert not errors,errors
             print(f"PASS {engine} {width}x{height}: lazy chunks, stable TOC and native zoom",flush=True)
             ctx.close()

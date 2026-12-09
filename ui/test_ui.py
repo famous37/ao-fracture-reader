@@ -30,6 +30,8 @@ try:
             ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=width<900,reduced_motion="reduce")
             page=ctx.new_page();errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("console",lambda msg:print("BROWSER",engine,width,height,msg.type,msg.text,flush=True) if msg.type in ("warning","error") and any(key in msg.text for key in ("PDF","pdf","Worker","worker","render")) else None)
+            page.on("requestfailed",lambda req:print("REQUEST FAILED",engine,width,height,req.url,req.failure,flush=True))
             page.goto(url+"#p=49")
             expect(page.locator("#paper")).to_be_visible(timeout=30000)
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 49")
@@ -222,7 +224,10 @@ try:
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 2",timeout=30000)
             page.locator("#toc").click();page.locator("#backJump").click()
             expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
-            page.reload();expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
+            page.reload()
+            expect(page.locator("#sheet")).to_have_attribute("alt","Сторінка 3",timeout=30000)
+            expect(page.locator("#pageSurface")).to_be_visible(timeout=30000)
+            expect(page.locator("#viewport")).not_to_have_attribute("aria-busy","true")
             assert not errors,errors
             print(f"PASS {engine} {width}x{height}",flush=True)
             ctx.close()
