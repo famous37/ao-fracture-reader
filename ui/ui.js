@@ -22,3 +22,60 @@ const baseSetTab=setTab;setTab=function(t){baseSetTab(t);$('entries').scrollTop=
 const baseTheme=$('theme').onclick;$('theme').onclick=()=>{baseTheme();document.querySelector('meta[name=theme-color]').content=document.body.classList.contains('dark')?'#20262e':'#f9fafb'};
 document.querySelector('meta[name=theme-color]').content=document.body.classList.contains('dark')?'#20262e':'#f9fafb';
 controls();window.addEventListener('resize',()=>requestAnimationFrame(fit));
+
+/* Reading-only presentation: suppress native image actions without blocking navigation. */
+{
+  const guardStyle=document.createElement('style');
+  guardStyle.textContent=`
+    #viewport,#paper,#sheet,#pageSurface,#entries{
+      -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+      -webkit-user-drag:none;
+    }
+    #sheet{pointer-events:none}
+    #paper.surface-ready #sheet{opacity:0}
+    #pageSurface{position:absolute;inset:0;width:100%;height:100%;z-index:1;
+      display:block;pointer-events:auto;touch-action:inherit;background:#fff;
+      box-shadow:0 1px 12px #0002}
+    #links{z-index:2}
+    #search,#page{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+  `;
+  document.head.append(guardStyle);
+  const surface=document.createElement('canvas');
+  surface.id='pageSurface';
+  surface.hidden=true;
+  surface.setAttribute('aria-hidden','true');
+  surface.setAttribute('draggable','false');
+  paper.insertBefore(surface,$('links'));
+  function clearSurface(){
+    paper.classList.remove('surface-ready');
+    surface.hidden=true;
+  }
+  function paintSurface(){
+    if(!img.complete||!img.naturalWidth||!img.naturalHeight)return;
+    try{
+      surface.width=img.naturalWidth;
+      surface.height=img.naturalHeight;
+      const ctx=surface.getContext('2d',{alpha:false});
+      if(!ctx)throw Error('canvas');
+      ctx.drawImage(img,0,0);
+      surface.hidden=false;
+      paper.classList.add('surface-ready');
+    }catch{clearSurface()}
+  }
+  // The original image remains as the layout/accessibility element; the visible surface is a canvas.
+  img.addEventListener('load',paintSurface);
+  img.addEventListener('error',clearSurface);
+  new MutationObserver(()=>{clearSurface();if(img.complete)paintSurface()})
+    .observe(img,{attributes:true,attributeFilter:['src']});
+  if(img.complete)paintSurface();
+  const editable=t=>t instanceof Element&&!!t.closest('input,textarea,[contenteditable="true"]');
+  const suppress=e=>{if(!editable(e.target))e.preventDefault()};
+  for(const type of ['contextmenu','dragstart','selectstart','copy','cut']){
+    document.addEventListener(type,suppress,{capture:true});
+  }
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey))return;
+    const k=e.key.toLowerCase();
+    if(k==='s'||k==='p'||(!editable(e.target)&&['c','x','a'].includes(k)))e.preventDefault();
+  },true);
+}
