@@ -1,0 +1,31 @@
+<!-- Blogger HTML — inline reader, native fullscreen, normal-flow sizing.
+     No screenshot/DRM guarantee. Chrome controls the native fullscreen notice.
+     Replace the entire previous Blogger page block. -->
+<style>
+.medbook{width:100%;min-width:0;max-width:1600px;margin:auto;color:inherit;font-family:inherit;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.medbook *{box-sizing:border-box}
+.medbook h2{font-size:clamp(21px,4vw,32px);line-height:1.2;letter-spacing:-.025em;margin:10px 0;color:inherit}
+.medbook small{opacity:.7;line-height:1.6}
+.medbook .category{color:#26818b;font-size:10px;font-weight:700;letter-spacing:.12em}
+.medbook .open{display:block;width:100%;margin:16px 0 10px;padding:13px;border:0;border-radius:10px;background:#123e5b;color:#fff!important;font:inherit;font-weight:600;text-align:center;text-decoration:none!important;cursor:pointer}
+#ao-window{display:block!important;position:relative!important;width:100%!important;height:80vh!important;min-height:340px!important;overflow:hidden;border:1px solid #d9e3eb;border-radius:8px;background:#e5ebef}
+#ao-reader:not(:fullscreen){position:static!important;transform:none!important}
+#ao-reader:fullscreen{width:100%!important;height:100%!important;border:0!important;border-radius:0!important}
+.medbook details{margin-top:16px;font-size:13px;line-height:1.7}
+.medbook summary{cursor:pointer;font-weight:600}
+@media(orientation:landscape) and (max-height:600px){#ao-window{height:90vh!important;min-height:240px!important}}
+@media print{html,body{display:none!important}}
+</style>
+<section class="medbook" lang="uk" oncontextmenu="return false" oncopy="return false" oncut="return false" ondragstart="return false">
+<div class="category">ЕЛЕКТРОННА МЕДИЧНА БІБЛІОТЕКА</div>
+<h2>Принципи лікування переломів AO</h2>
+<small>3-тє видання · AOTrauma · Thieme · 2018</small>
+<p><strong>Д-р Василь Шлемко</strong><br><small>Український переклад та доповнення · 2026</small></p>
+<a class="open" href="https://famous37.github.io/ao-fracture-reader/" onclick="var f=document.getElementById('ao-reader');if(f&&f.requestFullscreen){try{f.requestFullscreen().catch(function(){location.href=f.src;});return false;}catch(e){}}">⛶ Читати на весь екран</a>
+<div id="ao-window">
+<iframe id="ao-reader" src="https://famous37.github.io/ao-fracture-reader/" title="Принципи лікування переломів AO" loading="eager" width="100%" height="600" allow="fullscreen" allowfullscreen style="display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;visibility:visible!important;opacity:1!important"></iframe>
+</div>
+<details><summary>Про видання</summary>
+<p>AO Principles of Fracture Management</p><p>Фундаментальний посібник із лікування переломів, біомеханіки остеосинтезу, хірургічних методик та реабілітації.</p><p>1062 сторінки · Українська мова.<br>Без реклами та реєстрації.</p>
+</details>
+</section>
