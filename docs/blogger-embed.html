@@ -1,4 +1,4 @@
-<!-- Blogger HTML — inline reader, native fullscreen, normal-flow sizing.
+<!-- Blogger HTML — inline reader, native fullscreen, width-based sizing v2.
      No screenshot/DRM guarantee. Chrome controls the native fullscreen notice.
      Replace the entire previous Blogger page block. -->
 <style>
@@ -8,12 +8,12 @@
 .medbook small{opacity:.7;line-height:1.6}
 .medbook .category{color:#26818b;font-size:10px;font-weight:700;letter-spacing:.12em}
 .medbook .open{display:block;width:100%;margin:16px 0 10px;padding:13px;border:0;border-radius:10px;background:#123e5b;color:#fff!important;font:inherit;font-weight:600;text-align:center;text-decoration:none!important;cursor:pointer}
-#ao-window{display:block!important;position:relative!important;width:100%!important;height:80vh!important;min-height:340px!important;overflow:hidden;border:1px solid #d9e3eb;border-radius:8px;background:#e5ebef}
-#ao-reader:not(:fullscreen){position:static!important;transform:none!important}
-#ao-reader:fullscreen{width:100%!important;height:100%!important;border:0!important;border-radius:0!important}
+#ao-window{display:block!important;position:relative!important;width:100%!important;height:600px!important;min-height:420px!important;max-height:900px!important;overflow:hidden;border:1px solid #d9e3eb;border-radius:8px;background:#e5ebef}
+@supports(aspect-ratio:3/5){#ao-window{height:auto!important;aspect-ratio:3/5!important}}
+#ao-reader:not(:fullscreen){position:absolute!important;inset:0!important;transform:none!important}
+#ao-reader:fullscreen{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;border-radius:0!important}
 .medbook details{margin-top:16px;font-size:13px;line-height:1.7}
 .medbook summary{cursor:pointer;font-weight:600}
-@media(orientation:landscape) and (max-height:600px){#ao-window{height:90vh!important;min-height:240px!important}}
 @media print{html,body{display:none!important}}
 </style>
 <section class="medbook" lang="uk" oncontextmenu="return false" oncopy="return false" oncut="return false" ondragstart="return false">
