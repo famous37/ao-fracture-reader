@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths: ['.github/workflows/reader-r3.yml','r3/**']
 permissions:
-  contents: read
+  contents: write
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -19,7 +20,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Verify private draft asset and extract only website
         env:
           GH_TOKEN: ${{ github.token }}
