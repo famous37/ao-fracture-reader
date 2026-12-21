@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     for route in ('', 'classic.html'):
         for sheet, label, links in [(441,414,0), (442,415,2), (552,518,7)]:
             page = browser.new_page(viewport={'width':430,'height':920})
-            page.goto(f'{base}{route}?v=7.2.1#s={label}')
+            page.goto(f'{base}{route}?v=7.2.2#s={label}')
             surface = page.locator('#viewport:not([aria-busy]) #paper.surface-ready #pageSurface')
             expect(surface).to_be_visible(timeout=35000)
             expect(page.locator('#page')).to_have_value(str(sheet))

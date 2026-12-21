@@ -4,7 +4,7 @@ from pathlib import Path
 root=Path('site')
 def write(name,x):
  (root/name).write_text(json.dumps(x,ensure_ascii=False,separators=(',',':')))
-assert hashlib.sha256(Path('source.pdf').read_bytes()).hexdigest()=='545fbb728db28ce2cb07f5a84de1931c48e0b99718cd3dc77b80e65b97a82ffa'
+assert hashlib.sha256(Path('source.pdf').read_bytes()).hexdigest()=='4631270dfa660c2e159f170ceaa043db561a4a857d0abc934ad683dd44bfe6bc'
 d=fitz.open('source.pdf')
 assert len(d)==1076
 toc=d.get_toc()

@@ -30,9 +30,9 @@ jobs:
           set -euo pipefail
           release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
           jq -e '.draft == true and .tag_name=="reader-import-69"' <<<"$release"
-          id=$(jq -er '.assets[] | select(.name=="AO-R3-1076.zip") | .id' <<<"$release")
+          id=$(jq -er '.assets[] | select(.name=="AO-R3-cover722.zip") | .id' <<<"$release")
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > site.zip
-          echo '85b88d0fbb9299e7119e8d06e3eef35d9a416cdd2fde78a4d38042d04df7d6a5  site.zip' | sha256sum -c -
+          echo '7f4274701cd4e6770c696068eaed618f17bd0ab4fcaad49248f62b4595d237da  site.zip' | sha256sum -c -
           unzip -q site.zip -d site
           test "$(du -sb site | cut -f1)" -lt 1000000000
           test "$(find site -iname '*.pdf' | wc -l)" -eq 135
@@ -49,6 +49,7 @@ jobs:
           python r3/interface/test_desk.py http://127.0.0.1:8124
           python r3/interface/test_touch.py http://127.0.0.1:8124
           python r3/test_all.py http://127.0.0.1:8124
+          python r3/test_cover.py http://127.0.0.1:8124
           python r3/test_restored.py http://127.0.0.1:8124
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
@@ -62,4 +63,5 @@ jobs:
       - name: Verify public routes
         run: |
           python r3/test.py "${{ steps.deployment.outputs.page_url }}"
+          python r3/test_cover.py "${{ steps.deployment.outputs.page_url }}"
           python r3/test_restored.py "${{ steps.deployment.outputs.page_url }}"
