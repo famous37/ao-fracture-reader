@@ -1,0 +1,54 @@
+name: Deploy verified R3 reader
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/reader-r3.yml','r3/**']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify private draft asset and extract only website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
+          jq -e '.draft == true and .tag_name=="reader-import-69"' <<<"$release"
+          id=$(jq -er '.assets[] | select(.name=="AO-R3-pages.zip") | .id' <<<"$release")
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > site.zip
+          echo '3329b6b1d25dffeb7b845145012bfdd640d0395b30ece14f47bef86a7f18e554  site.zip' | sha256sum -c -
+          unzip -q site.zip -d site
+          test "$(du -sb site | cut -f1)" -lt 1000000000
+          test "$(find site -iname '*.pdf' | wc -l)" -eq 135
+          test "$(find site/native/blocks-r3 -name '*.pdf' | wc -l)" -eq 135
+      - name: Verify both readers before deployment
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python -m http.server 8124 -b 127.0.0.1 -d site &
+          trap 'kill $!' EXIT
+          python r3/test.py http://127.0.0.1:8124
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: r3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: r3-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify public routes
+        run: python r3/test.py "${{ steps.deployment.outputs.page_url }}"
