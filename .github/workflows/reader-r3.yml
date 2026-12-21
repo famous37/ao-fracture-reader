@@ -37,6 +37,8 @@ jobs:
           test "$(du -sb site | cut -f1)" -lt 1000000000
           test "$(find site -iname '*.pdf' | wc -l)" -eq 135
           test "$(find site/native/blocks-r3 -name '*.pdf' | wc -l)" -eq 135
+      - name: Apply shared interface to native and classic readers
+        run: python r3/interface/apply.py site
       - name: Verify both readers before deployment
         run: |
           pip install playwright
@@ -44,6 +46,7 @@ jobs:
           python -m http.server 8124 -b 127.0.0.1 -d site &
           trap 'kill $!' EXIT
           python r3/test.py http://127.0.0.1:8124
+          python r3/interface/test_desk.py http://127.0.0.1:8124
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
