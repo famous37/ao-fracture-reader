@@ -16,9 +16,10 @@ assert set(root.rglob('*.pdf'))=={native/c['url'] for c in index['chunks']}
 assert len(index['chunks'])==135
 for n in (441,442,552):
  c=next(x for x in index['chunks'] if x['first']<=n<=x['last'])
- with fitz.open(native/c['url']) as doc:
-  p=doc[n-c['first']]
-  assert p.get_text().strip()=='Цей аркуш недоступний у вебвиданні.' and not p.get_images()
- assert not m['pages'][n-1]['links']
- assert not json.loads((root/m['searchChunks'][(n-1)//50]['src']).read_text())[(n-1)%50]
-print('Verified restricted placeholders and all routes')
+ with fitz.open(native/c['url']) as doc,fitz.open('source.pdf') as original:
+  page=doc[n-c['first']]
+  assert page.get_text()==original[n-1].get_text()
+  assert len(page.get_text().strip())>100
+  assert m['pages'][n-1]['links']==len(original[n-1].get_links())
+  assert json.loads((root/m['searchChunks'][(n-1)//50]['src']).read_text())[(n-1)%50]==' '.join(page.get_text().split())
+print('Verified original sheets and navigation')

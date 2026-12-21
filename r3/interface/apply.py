@@ -9,7 +9,7 @@ def edit(path,pairs):
   assert a in s,a
   s=s.replace(a,b)
  path.write_text(s)
-v='7.2.0'
+v='7.2.1'
 edit(root/'index.html',[('7.0.0',v)])
 edit(root/'native/web/viewer.html',[('7.0.0',v)])
 for native in (False,True):
@@ -46,3 +46,10 @@ for native in (False,True):
  ])
  with (base/'desk.css').open('a') as css:
   css.write('\n'+(here/'glass.css').read_text())
+
+ # Keep the existing local storage and bookmark keys, refresh stale content URLs.
+ edit(bundle,[('manifest.json?v=r3','manifest.json?v=721'),("fetch(p,{cache:'no-cache'})","fetch(p+(p.includes('?')?'&':'?')+'rev=721',{cache:'no-cache'})")])
+ if native:
+  edit(base/'chunk-engine.js',[('chunks.json?v=r3','chunks.json?v=721'),('new URL(c.url,root)','new URL(c.url+"?rev=721",root)')])
+ else:
+  edit(bundle,[("src+'?r3'","src+'?rev=721'")])
