@@ -47,6 +47,7 @@ jobs:
           trap 'kill $!' EXIT
           python r3/test.py http://127.0.0.1:8124
           python r3/interface/test_desk.py http://127.0.0.1:8124
+          python r3/interface/test_touch.py http://127.0.0.1:8124
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

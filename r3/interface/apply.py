@@ -9,7 +9,7 @@ def edit(path,pairs):
   assert a in s,a
   s=s.replace(a,b)
  path.write_text(s)
-v='7.1.0'
+v='7.2.0'
 edit(root/'index.html',[('7.0.0',v)])
 edit(root/'native/web/viewer.html',[('7.0.0',v)])
 for native in (False,True):
@@ -28,3 +28,21 @@ for native in (False,True):
  files=[bundle]+([] if native else [base/'ui.js'])+[base/'desk.js']
  bundle.write_text('\n;\n'.join(f.read_text() for f in files))
  edit(html,[(f'<script defer src="desk.js?v={v}"></script>','')]+([] if native else [(f'<script src="ui.js?v={v}" defer></script>','')]))
+ content=bundle.read_text()
+ start=content.index('  // Avoid retaining a document image')
+ end=content.index('  // Browser back/escape',start)
+ content=content[:start]+(here/'gestures.js').read_text()+content[end:]
+ bundle.write_text(content+'\n;\n'+(here/'glass.js').read_text())
+ edit(bundle,[
+  ("stage.style.padding='var(--page-inset)'","stage.style.padding='var(--above) var(--page-inset) var(--below)'"),
+  ("function reading(on){","function reading(on){revealBars();"),
+  ("const t=++seq;const previous=lastVisible;", "resetMotion();const t=++seq;const previous=lastVisible;"),
+  ("animation=paper.animate([{opacity:.88},{opacity:1}],{duration:170,easing:'cubic-bezier(.2,.75,.25,1)'});",
+   """const offset=previous?Math.sign(target-previous)*Math.min(34,view.clientWidth*.055):0;
+        animation=paper.animate([{transform:'translate3d('+offset+'px,0,0)',opacity:.77},{transform:'translate3d(0,0,0)',opacity:1}],{duration:215,easing:'cubic-bezier(.18,.79,.24,1)'});"""),
+  ("zoomAt(zoom*Math.exp(-Math.max(-200,Math.min(200,delta))*.005),","wheelZoom(delta,"),
+  ("status.hidden=true;lastVisible=target;", "status.hidden=true;lastVisible=target;waitForReading();"),
+  ("if(!e.ctrlKey||!m||isBusy()||paper.hidden)return;", "if(!(e.ctrlKey||e.metaKey)||!m||isBusy()||paper.hidden)return;")
+ ])
+ with (base/'desk.css').open('a') as css:
+  css.write('\n'+(here/'glass.css').read_text())
