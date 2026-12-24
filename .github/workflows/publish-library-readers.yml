@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['.github/workflows/publish-library-readers.yml']
 permissions:
-  contents: read
+  contents: write
   actions: read
   pages: write
   id-token: write
@@ -37,6 +37,17 @@ jobs:
           books=json.load(open('library/books.json'))
           with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:list(ex.map(get,books))
           PY
+      - name: Build both native readers in separate staging directory
+        run: |
+          mkdir -p newreaders
+          python library/build_readers.py mirror library/books.json newreaders /tmp/verified-template ../../_reader_pdfjs/
+      - name: Save verified reader output for safe resumption
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-library-native
+          path: newreaders
+          retention-days: 3
+          compression-level: 0
       - name: Restore existing AO reader from verified draft asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,8 +62,9 @@ jobs:
           test "$(find dist/native/blocks-r3 -name '*.pdf' | wc -l)" -eq 135
           python r3/interface/apply.py dist
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/baseline.sha256
-      - name: Build and verify Rockwood and Nonunion native readers
-        run: python library/build_readers.py mirror library/books.json dist /tmp/verified-template ../../_reader_pdfjs/
+      - name: Integrate readers without touching any existing AO asset
+        run: |
+          for r in rockwood nonunion _reader_pdfjs; do test ! -e dist/$r; mv newreaders/$r dist/$r; done
       - name: Verify existing assets and Pages size
         run: |
           sha256sum --check --quiet /tmp/baseline.sha256
