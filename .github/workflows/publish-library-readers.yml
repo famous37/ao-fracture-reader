@@ -1,0 +1,88 @@
+name: Publish additional medical library readers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-library-readers.yml']
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pymupdf>=1.26,<1.27' 'gdown>=5.2,<6' playwright
+      - name: Download and hash-check authorized temporary copies
+        run: |
+          mkdir -p /tmp/library-pdfs
+          python - <<'PY'
+          import json,subprocess,hashlib,concurrent.futures
+          from pathlib import Path
+          def get(b):
+              p=Path('/tmp/library-pdfs')/(b['slug']+'.pdf')
+              subprocess.run(['gdown','https://drive.google.com/uc?id='+b['copy'],'-O',str(p)],check=True)
+              with p.open('rb') as f: actual=hashlib.file_digest(f,'sha256').hexdigest()
+              assert actual==b['sha'] and p.stat().st_size==b['size'], b['slug']
+              print('AUTHORIZED SOURCE VERIFIED',b['slug'],flush=True)
+          books=json.load(open('library/books.json'))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:list(ex.map(get,books))
+          PY
+      - name: Restore existing AO reader from verified draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
+          jq -e '.draft == true and .tag_name=="reader-import-69"' <<<"$release"
+          id=$(jq -er '.assets[] | select(.name=="AO-R3-cover722.zip") | .id' <<<"$release")
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > site.zip
+          echo '7f4274701cd4e6770c696068eaed618f17bd0ab4fcaad49248f62b4595d237da  site.zip' | sha256sum -c -
+          unzip -q site.zip -d dist
+          test "$(find dist/native/blocks-r3 -name '*.pdf' | wc -l)" -eq 135
+          python r3/interface/apply.py dist
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/baseline.sha256
+      - name: Build and verify Rockwood and Nonunion native readers
+        run: python library/build_readers.py mirror library/books.json dist /tmp/verified-template ../../_reader_pdfjs/
+      - name: Verify existing assets and Pages size
+        run: |
+          sha256sum --check --quiet /tmp/baseline.sha256
+          du -sh dist
+          test "$(du -sb dist | cut -f1)" -lt 980000000
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          for b in json.load(open('library/books.json')):
+              p=Path('dist')/b['slug']
+              a=json.load(open(p/'assets-index.json'))
+              assert a['source_sha256']==b['sha'] and a['pages']==b['pages']
+              print(b['slug'],a['pages'],a['bookmarks'],a['internal_links'],flush=True)
+          PY
+      - name: Test real reader navigation on mobile and desktop
+        run: |
+          python -m playwright install --with-deps chromium
+          python -m http.server 8124 --directory dist > /tmp/reader-test.log 2>&1 &
+          python library/test_readers.py http://127.0.0.1:8124 library/books.json
+          python r3/test.py http://127.0.0.1:8124
+          python r3/test_cover.py http://127.0.0.1:8124
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
