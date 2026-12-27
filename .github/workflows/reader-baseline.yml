@@ -1,0 +1,55 @@
+name: Preserve published reader files
+on:
+  push:
+    paths: ['.github/workflows/reader-baseline.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: r3/interface
+          persist-credentials: false
+      - name: Restore the previously verified native browser assets
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 51665983443
+          name: verified-library-native
+          path: newreaders
+      - name: Restore existing AO reader from verified draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/474811707")
+          jq -e '.draft == true and .tag_name=="reader-import-69"' <<<"$release"
+          id=$(jq -er '.assets[] | select(.name=="AO-R3-cover722.zip") | .id' <<<"$release")
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > site.zip
+          echo '7f4274701cd4e6770c696068eaed618f17bd0ab4fcaad49248f62b4595d237da  site.zip' | sha256sum -c -
+          unzip -q site.zip -d dist
+          test "$(find dist/native/blocks-r3 -name '*.pdf' | wc -l)" -eq 135
+          python r3/interface/apply.py dist
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/baseline.sha256
+      - name: Integrate readers without touching any existing AO asset
+        run: |
+          for r in rockwood nonunion _reader_pdfjs; do test ! -e dist/$r; mv newreaders/$r dist/$r; done
+      - run: |
+          sha256sum -c --quiet /tmp/baseline.sha256
+          for f in index.html native/index.html native/manifest.json native/chunks.json native/reader-native.js native/chunk-engine.js rockwood/ao/index.html nonunion/ao/index.html; do
+            curl -fsSL --retry 3 "https://famous37.github.io/ao-fracture-reader/$f" | cmp - "dist/$f"
+          done
+      - run: |
+          du -sb dist
+          tar -cf baseline.tar -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          path: baseline.tar
+          name: reader-baseline
+          retention-days: 7
+          compression-level: 1
+# Pass 1
