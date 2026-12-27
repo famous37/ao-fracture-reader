@@ -22,7 +22,7 @@ jobs:
           sparse-checkout: reader-v16
           persist-credentials: false
           repository: famous37/operative-approaches-reader
-          ref: 48a175ba1eb22692bc2f2ee12215387df53bb9e7
+          ref: 82fc23e5fc0cb638143d25af57e9376d35377638
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -95,4 +95,4 @@ jobs:
           assert not pending,list(pending)
           print('All public entry points, manifests, scripts, thumbnails and search samples verified')
           PY
-# Build 2
+# Build 3
