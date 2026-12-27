@@ -4,7 +4,7 @@ on:
     paths: ['.github/workflows/reader-baseline.yml']
 permissions:
   actions: read
-  contents: read
+  contents: write
 jobs:
   snapshot:
     runs-on: ubuntu-latest
@@ -52,4 +52,4 @@ jobs:
           name: reader-baseline
           retention-days: 7
           compression-level: 1
-# Pass 1
+# Pass 2
