@@ -16,6 +16,7 @@ jobs:
           python - <<'PY'
           import urllib.request
           s=urllib.request.urlopen('https://famous37.github.io/ao-fracture-reader/native/reader-native.js').read().decode()
-          print(s[s.index('controls();json('):][:1450])
+          k=s.index('initial')
+          print(s[k-120:k+740])
           PY
           
