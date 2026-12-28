@@ -1,0 +1,89 @@
+[
+  {
+    "path": "rockwood/ao/manifest.json",
+    "bytes": 288785,
+    "sha256": "25f276bed5fc36a67743467441bafc02d459fa3ac2d8395885c2d9b94d335981",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/assets-index.json",
+    "bytes": 477506,
+    "sha256": "89b49f0a9d61e6f9e8e646fe5d419aef81c83b25c5b672b4cbd5d7144a42f36e",
+    "last_modified": "Sun, 27 Dec 2026 07:59:02 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/chunks.json",
+    "bytes": 10036,
+    "sha256": "7035a13682bb6e024f2c36b1f04ea7440449c9c5e2e4bf307ae1abc8f9f18f1e",
+    "last_modified": "Sun, 27 Dec 2026 07:59:14 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/index.html",
+    "bytes": 17613,
+    "sha256": "7ac3054d84d166539d266c2ddddbd05c8ec37d2928ad8831e014eb83027f2ce5",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/reader-native.js",
+    "bytes": 55535,
+    "sha256": "78d25bd5aad5dd7ccbe2ff95f678b8b7f0a6a7fb7ad3183b8357ac52a6467216",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/chunk-engine.js",
+    "bytes": 6302,
+    "sha256": "da2ec4da1ee9f7ec70d4a2a664196167147d8b21c997129f0873529cdb2d9ce5",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/style.css",
+    "bytes": 37985,
+    "sha256": "bc78d2911633d5b937588394c8109a3fcc3cac947a76597ce760830fbee740a8",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/index.html",
+    "bytes": 359,
+    "sha256": "9a04cae98c8ebf338c500d74d81cd903064e6221044cebc3be9d1738acda470f",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ready.json",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "ready.json",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "index.html",
+    "bytes": 1202,
+    "sha256": "3dca93290c46ac8affa2bf23cbef33edb1a653970f541b306a5f08cd361fbe2d",
+    "last_modified": "Sun, 27 Dec 2026 07:59:01 GMT",
+    "status": 200
+  },
+  {
+    "path": "rockwood/ao/reader-v16/search-worker.js",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "rockwood/ao/reader-v16/sw.js",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "rockwood/ao/sw.js",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "rockwood/ao/reader-v16/manifest.json",
+    "error": "HTTP Error 404: Not Found"
+  }
+]

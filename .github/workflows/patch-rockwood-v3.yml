@@ -1,0 +1,113 @@
+name: Publish owner-approved Rockwood v3 only
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/patch-rockwood-v3.yml']
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact preceding successful Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = famous37/ao-fracture-reader
+          test "$(git rev-parse HEAD^)" = e1ee4eab860c60d4c358b54f5fbb65c1cdf29d15
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52078096257" --jq 'select(.id == 52078096257 and .head_sha == "e1ee4eab860c60d4c358b54f5fbb65c1cdf29d15" and .status == "completed" and .conclusion == "success") | .id' | grep -x 52078096257
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52078096257/artifacts" --jq '.artifacts[] | select(.id == 17963447507 and .name == "github-pages" and .expired == false and .size_in_bytes == 806572735 and .digest == "sha256:c88baf68c0a2dc7ec6f737caf9a69a9d537de3332ab07ccb58c0233e55b92d7e" and .workflow_run.head_sha == "e1ee4eab860c60d4c358b54f5fbb65c1cdf29d15") | .id' | grep -x 17963447507
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52078096257
+          name: github-pages
+          path: archive
+      - name: Restore pinned prior site and independently verify live old scope
+        run: |
+          set -euo pipefail
+          mkdir dist audit package
+          test -s archive/artifact.tar
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import tarfile
+          with tarfile.open('archive/artifact.tar','r:*') as t:
+              for m in t:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and '..' not in p.parts and (m.isdir() or m.isreg()), m.name
+          PY
+          tar -xf archive/artifact.tar -C dist
+          python editorial-20261228/rockwood-v3/verify-rockwood-deployment.py pre --dist dist --audit audit --baseline editorial-20261228/rockwood-v3/live-baseline.json
+      - name: Reconstruct only Rockwood from exact approved browser delta
+        run: |
+          set -euo pipefail
+          command -v zstd
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('editorial-20261228/rockwood-v3')
+          parts=sorted(p.glob('part-*.bin'))
+          assert len(parts)==277 and [x.name for x in parts]==[f'part-{i:04d}.bin' for i in range(len(parts))]
+          assert all(x.is_file() and not x.is_symlink() for x in parts)
+          assert all(x.stat().st_size==120000 for x in parts[:-1])
+          assert 0<parts[-1].stat().st_size<=120000
+          assert sum(x.stat().st_size for x in parts)==33178150
+          PY
+          cat editorial-20261228/rockwood-v3/part-*.bin > release.tar.gz
+          echo '267dc9187dd9e3d27819cc6782e52ef410d065ca21992e95b793878c99e4965e  release.tar.gz' | sha256sum --check
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import tarfile
+          seen=set()
+          with tarfile.open('release.tar.gz','r:gz') as t:
+              for m in t:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and '..' not in p.parts and (m.isdir() or m.isreg()),m.name
+                  assert p.suffix.lower()!='.pdf' and m.name not in seen,m.name
+                  seen.add(m.name)
+          assert len(seen)==4431 and set(['reconstruct-rockwood.py','payload.json','assets-index.json','allowed-delete.json','deltas/deltas.json'])<=seen
+          PY
+          tar -xf release.tar.gz -C package
+          echo '8391b6ec8530169ab8329df1d735dc74d623eb86007709067758f197fe7d495b  package/allowed-delete.json' | sha256sum --check
+          python package/reconstruct-rockwood.py dist/rockwood package
+          python editorial-20261228/rockwood-v3/verify-rockwood-deployment.py post-build --dist dist --audit audit --approved-index-sha 33ed7b62e9a4a6ec80fc422e093708ef3c0b74e4ae799ed8a97ea70b7b5de473 --allowed-delete package/allowed-delete.json
+          test "$(du -sb dist | cut -f1)" -lt 1000000000
+          cp editorial-20261228/rockwood-v3/verify-rockwood-deployment.py audit/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rockwood-v3-scope-proof
+          path: audit
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          retention-days: 7
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rockwood-v3-scope-proof
+          path: audit
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify every published Rockwood asset and unchanged sibling entry resources
+        run: python audit/verify-rockwood-deployment.py post-live --audit audit
