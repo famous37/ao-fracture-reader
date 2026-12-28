@@ -1,0 +1,113 @@
+name: Publish owner-approved Nonunion v4 only
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/patch-nonunion-v4.yml']
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact preceding successful Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = famous37/ao-fracture-reader
+          test "$(git rev-parse HEAD^)" = 3b617e71bc08934df63cbf3038a004535c8679e6
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52300515765" --jq 'select(.id == 52300515765 and .head_sha == "3b617e71bc08934df63cbf3038a004535c8679e6" and .status == "completed" and .conclusion == "success") | .id' | grep -x 52300515765
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52300515765/artifacts" --jq '.artifacts[] | select(.id == 18050404481 and .name == "github-pages" and .expired == false and .size_in_bytes == 817608258 and .digest == "sha256:cc7d9db01599404be98d0462932197535b4e7976e7ddb48bf68b2c8a89e489cf" and .workflow_run.head_sha == "3b617e71bc08934df63cbf3038a004535c8679e6") | .id' | grep -x 18050404481
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52300515765
+          name: github-pages
+          path: archive
+      - name: Restore pinned prior site and independently verify live old scope
+        run: |
+          set -euo pipefail
+          mkdir dist audit package
+          test -s archive/artifact.tar
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import tarfile
+          with tarfile.open('archive/artifact.tar','r:*') as t:
+              for m in t:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and '..' not in p.parts and (m.isdir() or m.isreg()), m.name
+          PY
+          tar -xf archive/artifact.tar -C dist
+          python editorial-20261228/nonunion-v4/verify-nonunion-v4-deployment.py pre --dist dist --audit audit --baseline editorial-20261228/nonunion-v4/live-baseline.json
+      - name: Reconstruct only Nonunion from exact approved browser delta
+        run: |
+          set -euo pipefail
+          command -v zstd
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('editorial-20261228/nonunion-v4')
+          parts=sorted(p.glob('part-*.bin'))
+          assert len(parts)==104 and [x.name for x in parts]==[f'part-{i:04d}.bin' for i in range(len(parts))]
+          assert all(x.is_file() and not x.is_symlink() for x in parts)
+          assert all(x.stat().st_size==120000 for x in parts[:-1])
+          assert 0<parts[-1].stat().st_size<=120000
+          assert sum(x.stat().st_size for x in parts)==12450471
+          PY
+          cat editorial-20261228/nonunion-v4/part-*.bin > release.tar.gz
+          echo '3df2d77c6346deb49cd2dd9c32d70b8e22d8d91c6bcde37825f92271ec196b43  release.tar.gz' | sha256sum --check
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import tarfile
+          seen=set()
+          with tarfile.open('release.tar.gz','r:gz') as t:
+              for m in t:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and '..' not in p.parts and (m.isdir() or m.isreg()),m.name
+                  assert p.suffix.lower()!='.pdf' and m.name not in seen,m.name
+                  seen.add(m.name)
+          assert len(seen)==1206 and set(['reconstruct-nonunion.py','payload.json','assets-index.json','allowed-delete.json','deltas/deltas.json'])<=seen
+          PY
+          tar -xf release.tar.gz -C package
+          echo '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945  package/allowed-delete.json' | sha256sum --check
+          python package/reconstruct-nonunion.py dist/nonunion package
+          python editorial-20261228/nonunion-v4/verify-nonunion-v4-deployment.py post-build --dist dist --audit audit --approved-index-sha 4467ccd69095f9da604dcff80b1de995e6c13c4e5a6c91bdd9a08859fc4a85b7 --allowed-delete package/allowed-delete.json
+          test "$(du -sb dist | cut -f1)" -lt 1000000000
+          cp editorial-20261228/nonunion-v4/verify-nonunion-v4-deployment.py audit/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nonunion-v4-scope-proof
+          path: audit
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          retention-days: 7
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nonunion-v4-scope-proof
+          path: audit
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify every published Nonunion asset and unchanged sibling entry resources
+        run: python audit/verify-nonunion-v4-deployment.py post-live --audit audit
