@@ -1,0 +1,124 @@
+name: Publish owner-approved AO Principles native reader only
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/patch-ao-principles-v1.yml']
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: ao-fracture-reader-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact fresh parent and preceding successful Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = famous37/ao-fracture-reader
+          test "$(git rev-parse HEAD^)" = 77e5b5726f32159afce61c7284bd8f6508b2db0e
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52328982621" --jq 'select(.head_sha=="77e5b5726f32159afce61c7284bd8f6508b2db0e" and .status=="completed" and .conclusion=="success") | .id' | grep -x 52328982621
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161842838340" --jq 'select(.run_id==52328982621 and .name=="build" and .status=="completed" and .conclusion=="success") | .id' | grep -x 161842838340
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161843508176" --jq 'select(.run_id==52328982621 and .name=="deploy" and .status=="completed" and .conclusion=="success" and any(.steps[]; .name=="Run actions/deploy-pages@v4" and .conclusion=="success")) | .id' | grep -x 161843508176
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52328982621/artifacts" --jq '.artifacts[] | select(.id==18063068530 and .name=="github-pages" and .expired==false and .size_in_bytes==816701050 and .digest=="sha256:3abefaa54520fc810e897ed9216fa02ec58ec910515be27f1854ae6e68686f47" and .workflow_run.head_sha=="77e5b5726f32159afce61c7284bd8f6508b2db0e") | .id' | grep -x 18063068530
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52328982621/artifacts" --jq '.artifacts[] | select(.id==18063134083 and .name=="nonunion-v4-scope-proof" and .expired==false and .size_in_bytes==1081101 and .digest=="sha256:f3fd875babc7e95da2187f7c097911463b0a8427af6f1be350164d9aec3217b7") | .id' | grep -x 18063134083
+          mkdir archive audit package dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18063068530/zip" --output archive/previous.zip
+          test "$(stat -c %s archive/previous.zip)" = 816701050
+          echo '3abefaa54520fc810e897ed9216fa02ec58ec910515be27f1854ae6e68686f47  archive/previous.zip' | sha256sum --check
+      - name: Restore exact previous full site and verify old native plus protected resources
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile,tarfile,shutil
+          from pathlib import PurePosixPath
+          with zipfile.ZipFile('archive/previous.zip') as z:
+              assert z.namelist()==['artifact.tar'],z.namelist()
+              with z.open('artifact.tar') as f,open('archive/artifact.tar','wb') as o: shutil.copyfileobj(f,o,1024*1024)
+          with tarfile.open('archive/artifact.tar') as t:
+              for m in t:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and '..' not in p.parts and (m.isdir() or m.isreg()),m.name
+          PY
+          tar xf archive/artifact.tar -C dist
+          python editorial-20261229/ao-principles-v1/verify-native-scope.py pre --dist dist --audit audit --anchors editorial-20261229/ao-principles-v1/protected-live-anchors.json --check-live
+      - name: Verify exact split transport and reconstruct only native AO Principles
+        run: |
+          set -euo pipefail
+          command -v zstd
+          python - <<'PY'
+          import json,hashlib,tarfile
+          from pathlib import Path,PurePosixPath
+          p=Path('editorial-20261229/ao-principles-v1')
+          spec=json.loads((p/'transport-parts.json').read_bytes())
+          expected={'blocks':('4a2f9b2f92ff85e292801fa67d18a7ed69c7ebb73bb5d631ae4908af2b3b0704',149409035,312),'overlay':('9bfcac5aea8777eb960c4ce79ed2d132e4a049e118a235285f2307782c3419ec',7737452,17)}
+          names=set()
+          for group,(want,sz,n) in expected.items():
+              rows=spec[group];parts=sorted((p/group).glob('part-*.bin'))
+              assert len(rows)==len(parts)==n and [q.name for q in parts]==[x['name']for x in rows]
+              h=hashlib.sha256();total=0;out=Path('archive')/(group+'.tar.gz')
+              with out.open('wb')as o:
+                  for q,x in zip(parts,rows):
+                      assert q.is_file() and not q.is_symlink()
+                      b=q.read_bytes();assert len(b)==x['bytes'] and hashlib.sha256(b).hexdigest()==x['sha256']
+                      h.update(b);total+=len(b);o.write(b)
+              assert total==sz and h.hexdigest()==want
+              with tarfile.open(out,'r:gz') as t:
+                  for m in t:
+                      q=PurePosixPath(m.name)
+                      assert not q.is_absolute() and '..' not in q.parts and m.isreg() and m.name not in names and q.suffix.lower()!='.pdf',m.name
+                      names.add(m.name)
+              with tarfile.open(out,'r:gz')as t:t.extractall('package',filter='data')
+          assert {'reconstruct-native-scope.py','new-scope-map.json','release-proof.json','records.json','block-records.json','qa-fixture-map.json'}.issubset(names)
+          PY
+          echo '778ab4c4af74a2b15e82645cc839927a27860f2177eeb2e4eead323a1e2bb7a0  package/reconstruct-native-scope.py' | sha256sum --check
+          python package/reconstruct-native-scope.py dist package
+          python editorial-20261229/ao-principles-v1/verify-native-scope.py post-build --dist dist --audit audit --new-map package/new-scope-map.json --new-map-sha e1d8cd4a32c2052d61286a204201bd942549027a232e32ebfd527e849a72c60f --new-size 189416784 --manifest-sha b7a53657ef13c42868195d1a5d174ee993ba768b0bfe6e5f24779974bcda8a59
+          cp editorial-20261229/ao-principles-v1/verify-native-scope.py audit/
+      - name: Exact reader PC and Android UI smoke before deployment
+        run: |
+          set -euo pipefail
+          echo '2b8aa8a9a68aae42784c31b15a3c7578cd218625018c4d23a3f5f9ce8b41c25b  package/qa/test-reader-release.py' | sha256sum --check
+          echo '0fffdddfa5e97b41f661d31c49dd57da507c6d3482a3dd60fb3c55a7189568ea  package/qa/controls.py' | sha256sum --check
+          echo 'ec29df9e1a8edfc94c4124fc0bf7bac10ec9abe0a93a3a50047c4bdff2f46558  package/qa/expected-metadata.json' | sha256sum --check
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python -m http.server 8124 --directory dist >/tmp/reader-http.log 2>&1 &
+          python package/qa/test-reader-release.py http://127.0.0.1:8124
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ao-principles-v1-scope-proof
+          path: audit
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          retention-days: 7
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ao-principles-v1-scope-proof
+          path: audit
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Confirm every published AO native asset and unchanged protected legacy and other-title anchor
+        run: python audit/verify-native-scope.py post-live --audit audit
